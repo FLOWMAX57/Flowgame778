@@ -64,6 +64,9 @@ async function boot() {
   $('#howList').innerHTML = HOW[lang === 'ar' ? 'ar' : 'en'].map((x) => `<li>${x}</li>`).join('');
   $$('#setLang button').forEach((b) => { b.classList.toggle('on', b.dataset.lang === lang); b.addEventListener('click', () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }); });
   $('#btnUpdate').addEventListener('click', () => doCheckUpdate(true));
+  $('#apkGo').addEventListener('click', () => apkAction());
+  $('#apkLater').addEventListener('click', () => { $('#sheetApk').hidden = true; });
+  $('#apkClose').addEventListener('click', () => { $('#sheetApk').hidden = true; });
   $('#updNow').addEventListener('click', () => installUpdate());
   $('#updLater').addEventListener('click', () => { $('#updBanner').hidden = true; });
   currentVersion().then((v) => { $('#verText').textContent = 'Version ' + v; });
@@ -126,6 +129,9 @@ async function boot() {
 // ------------------------------------------------------------------------------ in-app update
 let pendingUpdate = null;
 async function doCheckUpdate(manual) {
+  if (S.plug) { // installed app: a new full APK takes priority over web-only updates
+    try { if (await checkApk(manual)) return; } catch { /* fall through to the web update check */ }
+  }
   try {
     const u = await checkUpdate();
     if (!u) { if (manual) toast('You have the latest version'); return; }
@@ -137,6 +143,68 @@ async function doCheckUpdate(manual) {
     if (manual) { show('menu'); }
   } catch { if (manual) toast('Could not check for updates (offline?)'); }
 }
+// ---- full APK update (download inside the app, then hand it to the system installer)
+const APK_MANIFEST = 'https://raw.githubusercontent.com/FLOWMAX57/Flowgame778/main/apk.json';
+let pendingApk = null, apkStage = 'idle', dlHandle = null;
+const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
+
+async function checkApk(manual) {
+  const r = await fetch(APK_MANIFEST + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('http ' + r.status);
+  const m = await r.json();
+  const info = await S.plug.appInfo();
+  if (!(m.versionCode > info.versionCode)) { if (manual) toast('You have the latest version'); return false; }
+  if (S.role) { if (manual) toast('Leave the room first'); return true; }
+  pendingApk = m; apkStage = 'idle';
+  $('#apkVer').textContent = 'v' + m.versionName;
+  $('#apkSize').textContent = m.size ? fmtMB(m.size) : '';
+  const notes = (m.notes && (m.notes[lang === 'ar' ? 'ar' : 'en'] || m.notes.en)) || [];
+  $('#apkNotes').innerHTML = '';
+  notes.forEach((x) => { const li = document.createElement('li'); li.textContent = x; li.dataset.noI18n = '1'; $('#apkNotes').appendChild(li); });
+  $('#apkProg').hidden = true; $('#apkStatus').textContent = '';
+  $('#apkGo').disabled = false; $('#apkGo').textContent = 'DOWNLOAD & INSTALL';
+  $('#sheetApk').hidden = false;
+  return true;
+}
+
+async function apkAction() {
+  if (!pendingApk || !S.plug) return;
+  const go = $('#apkGo');
+  if (apkStage === 'downloaded' || apkStage === 'perm') return apkInstall();
+  go.disabled = true; $('#apkProg').hidden = false; $('#apkStatus').textContent = 'Downloading…';
+  try {
+    if (dlHandle) { try { await dlHandle.remove(); } catch { /* ignore */ } }
+    dlHandle = await S.plug.addListener('dlProgress', (e) => {
+      const pct = e.total > 0 ? Math.min(100, Math.floor((e.done / e.total) * 100)) : 0;
+      $('#apkBar').style.width = pct + '%'; $('#apkPct').textContent = pct + '%';
+    });
+    await S.plug.downloadApk({ url: pendingApk.url, sha256: pendingApk.sha256 || '' });
+    $('#apkBar').style.width = '100%'; $('#apkPct').textContent = '100%';
+    apkStage = 'downloaded';
+    await apkInstall();
+  } catch {
+    $('#apkStatus').textContent = 'Download failed. Check your internet and try again.';
+    go.disabled = false; go.textContent = 'RETRY'; apkStage = 'idle';
+  } finally { if (dlHandle) { try { await dlHandle.remove(); } catch { /* ignore */ } dlHandle = null; } }
+}
+
+async function apkInstall() {
+  const go = $('#apkGo');
+  try {
+    const r = await S.plug.installApk();
+    if (r && r.needsPermission) {
+      apkStage = 'perm'; go.disabled = false; go.textContent = 'CONTINUE';
+      $('#apkStatus').textContent = 'Allow "install unknown apps" for REAL STRIKE, come back and press CONTINUE.';
+    } else {
+      apkStage = 'downloaded'; go.disabled = false; go.textContent = 'INSTALL';
+      $('#apkStatus').textContent = 'The installer is open. Confirm to finish the update.';
+    }
+  } catch {
+    $('#apkStatus').textContent = 'Download failed. Check your internet and try again.';
+    go.disabled = false; go.textContent = 'RETRY'; apkStage = 'idle';
+  }
+}
+
 async function installUpdate() {
   if (!pendingUpdate) return;
   if (S.role) return toast('Leave the room first');

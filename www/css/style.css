@@ -176,3 +176,10 @@ html[lang=ar] .rid,html[lang=ar] #roomId{font-family:Impact,"Arial Black",sans-s
 html[lang=ar] .btn{font-size:.95rem}
 
 .hud-tr,.score b,.hp-t b{direction:ltr}
+
+.apk-meta{display:flex;gap:1rem;margin:.4rem 0;font-weight:700}
+.apk-notes{margin:.2rem 0 .6rem;padding-inline-start:1.2rem;font-size:.9rem;line-height:1.5}
+.apk-prog{display:flex;align-items:center;gap:.6rem;margin:.4rem 0}
+.apk-bar{flex:1;height:.6rem;background:#16203a;border-radius:1rem;overflow:hidden}
+.apk-bar i{display:block;height:100%;width:0;background:#35d46b;transition:width .2s}
+#sheetApk .upd-btns{margin-top:.6rem}

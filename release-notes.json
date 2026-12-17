@@ -1,0 +1,4 @@
+{
+  "ar": ["تحديث داخلي مباشر: ينزّل ويثبّت النسخة الجديدة من داخل اللعبة", "إصلاح اكتشاف إضافة الاتصال داخل التطبيق", "إصلاح خطأ busy عند إنشاء غرفة Wi-Fi Direct"],
+  "en": ["Direct in-app update: download and install the new version from inside the game", "Fixed native plugin detection inside the app", "Fixed 'busy' error when creating a Wi-Fi Direct room"]
+}

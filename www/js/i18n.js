@@ -3,6 +3,12 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'NEW UPDATE': 'تحديث جديد', "What's new": 'الجديد في هذا الإصدار', 'DOWNLOAD & INSTALL': 'تنزيل وتثبيت', 'LATER': 'لاحقاً',
+  'Downloading…': 'جارٍ التنزيل…', 'Verifying…': 'جارٍ التحقق من الملف…', 'Download failed. Check your internet and try again.': 'فشل التنزيل. تأكد من الإنترنت وحاول مرة أخرى.',
+  'Allow "install unknown apps" for REAL STRIKE, come back and press CONTINUE.': 'فعّل "السماح بتثبيت التطبيقات" لـ REAL STRIKE، ثم ارجع واضغط متابعة.',
+  'CONTINUE': 'متابعة', 'The installer is open. Confirm to finish the update.': 'شاشة التثبيت مفتوحة. أكّد لإكمال التحديث.',
+  'RETRY': 'إعادة المحاولة', 'INSTALL': 'تثبيت',
+
   // menu
   'PLAY': 'العب', 'SETTINGS': 'الإعدادات', 'HOW TO PLAY': 'طريقة اللعب', 'AR MULTIPLAYER': 'متعدد اللاعبين AR',
   'REAL': 'ريل', 'STRIKE': 'سترايك', 'SEE': 'شوف', 'AIM': 'صوّب',
