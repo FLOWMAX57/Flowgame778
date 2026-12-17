@@ -40,12 +40,7 @@ jobs:
         run: npm run vendor
       - name: Generate Android project
         run: npx cap add android
-      - name: Install native network plugin + permissions
-        run: node scripts/android-setup.mjs
-      - name: Sync web assets
-        run: npx cap sync android
-      - name: Build signed APK (fixed CI key, so each build can update the previous one)
-        working-directory: android
+      - name: Install native network plugin + permissions (+ version code and signing config)
         env:
           RS_KEYSTORE: ${{ github.workspace }}/ci/realstrike-ci.keystore
           RS_STORE_PASS: realstrike
@@ -53,7 +48,20 @@ jobs:
           RS_KEY_PASS: realstrike
           RS_VERSION_CODE: ${{ github.run_number }}
           RS_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: node scripts/android-setup.mjs
+      - name: Sync web assets
+        run: npx cap sync android
+      - name: Build signed APK (fixed CI key, so each build can update the previous one)
+        working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Verify the APK is signed and has the right version
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n1)
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          echo "$APK"
+          $BT/apksigner verify --verbose "$APK"
+          $BT/aapt dump badging "$APK" | grep -E "^package:"
+          $BT/aapt dump badging "$APK" | grep -q "versionCode='${{ github.run_number }}'"
       - name: Name the APK
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
