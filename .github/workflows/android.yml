@@ -53,6 +53,10 @@ jobs:
         run: npx cap sync android
       - name: Build signed APK (fixed CI key, so each build can update the previous one)
         working-directory: android
+        env:
+          RS_STORE_PASS: realstrike
+          RS_KEY_ALIAS: realstrike
+          RS_KEY_PASS: realstrike
         run: ./gradlew assembleRelease --no-daemon
       - name: Verify the APK is signed and has the right version
         run: |
