@@ -1,6 +1,6 @@
 // Run after `npx cap add android`: installs the native network plugin + transport into the generated
 // Android project, registers the plugin, and patches AndroidManifest (permissions, landscape).
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,6 +51,7 @@ const perms = `
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:name="android.hardware.wifi" android:required="true" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
@@ -61,5 +62,42 @@ if (!x.includes('NEARBY_WIFI_DEVICES')) {
   x = x.replace('<application', p + '\n    <application');
 }
 if (!x.includes('screenOrientation')) x = x.replace('<activity', '<activity android:screenOrientation="sensorLandscape"');
+if (!x.includes('updateprovider')) {
+  x = x.replace('</application>', `        <provider android:name="androidx.core.content.FileProvider" android:authorities="\${applicationId}.updateprovider" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rs_update_paths" />
+        </provider>
+    </application>`);
+}
+mkdirSync(join(app, 'res', 'xml'), { recursive: true });
+writeFileSync(join(app, 'res', 'xml', 'rs_update_paths.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="updates/" /></paths>\n');
 writeFileSync(mf, x);
+
+// version + signing (so each build can be installed over the previous one, which is what in-app updates do)
+const gradle = join(root, 'android', 'app', 'build.gradle');
+let g = readFileSync(gradle, 'utf8');
+const code = process.env.RS_VERSION_CODE || '1';
+const name = process.env.RS_VERSION_NAME || '1.0';
+g = g.replace(/versionCode\s+\d+/, 'versionCode ' + code).replace(/versionName\s+"[^"]*"/, 'versionName "' + name + '"');
+const ks = process.env.RS_KEYSTORE;
+if (ks && !g.includes('rs.keystore')) {
+  copyFileSync(ks, join(root, 'android', 'app', 'rs.keystore'));
+  g += `
+android {
+    signingConfigs {
+        release {
+            storeFile file("rs.keystore")
+            storePassword System.getenv("RS_STORE_PASS")
+            keyAlias System.getenv("RS_KEY_ALIAS")
+            keyPassword System.getenv("RS_KEY_PASS")
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}
+`;
+}
+writeFileSync(gradle, g);
 console.log('Android project prepared (plugin, transport, permissions, landscape).');
