@@ -31,7 +31,6 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
       - name: Install JS dependencies
         run: npm install --no-audit --no-fund
       - name: Vendor QR libraries (so the app works without internet)
