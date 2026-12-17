@@ -17,6 +17,10 @@ mkdirSync(pkgDir, { recursive: true });
 writeFileSync(join(pkgDir, 'MainActivity.java'), `package com.flowmax.realstrike;
 
 import android.os.Bundle;
+import android.webkit.WebSettings;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -24,6 +28,13 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RealStrikeNetPlugin.class);
         super.onCreate(savedInstanceState);
+        // The layout is sized in rem from the screen height: ignore the system font-size setting so text never overflows.
+        WebSettings ws = getBridge().getWebView().getSettings();
+        ws.setTextZoom(100);
+        // Full screen: hide status/navigation bars (swipe to reveal) for a bigger camera view.
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.hide(WindowInsetsCompat.Type.systemBars());
+        c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 }
 `);

@@ -31,3 +31,16 @@ cd android && ./gradlew assembleDebug
 4. Aim at a friend's AR marker (QR they chose to show) or use Manual lock, then FIRE.
 
 See `docs/NETWORK.md` for the details and honest limits.
+
+## In-app updates (no APK reinstall)
+The app checks `update.json` on GitHub when it starts (and via Settings → CHECK FOR UPDATE). To publish a web/UI update:
+```
+npm run update          # bumps www/version.json and rewrites update.json (SHA-256 of every web file)
+git add -A && git commit -m "update" && git push
+```
+Phones download the changed files, verify the hashes, swap them in all-or-nothing and restart. If an update breaks startup
+three times in a row, the app drops it and runs the bundled version again. Java changes (network plugin) still need a new APK:
+raise `NATIVE_LEVEL` in `scripts/make-update.mjs` and `nativeLevel` in the plugin when the web code depends on them.
+
+## Languages
+Arabic (default, RTL) and English: Settings → Language. Strings live in `www/js/i18n.js`.

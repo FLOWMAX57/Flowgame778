@@ -30,6 +30,7 @@
       <button class="btn big red" id="btnPlay"><i class="tri"></i>PLAY</button>
       <button class="btn" data-go="settings">⚙&nbsp; SETTINGS</button>
       <button class="btn" data-go="howto">📖&nbsp; HOW TO PLAY</button>
+      <div id="updBanner" class="warn upd" hidden><span id="updText">Update available</span><span class="upd-btns"><button class="btn sm red" id="updNow">UPDATE NOW</button><button class="btn sm" id="updLater">LATER</button></span></div>
       <div id="nativeWarn" class="warn" hidden>Preview mode: Wi-Fi and Wi-Fi Direct only work inside the Android app.</div>
     </div>
   </section>
@@ -59,11 +60,15 @@
           <p class="dim">Both phones need to be on the same Wi-Fi, or use Wi-Fi Direct (no router needed).</p>
         </div>
         <div class="roomfull" id="roomFull" hidden>
-          <div class="rid-label">Room ID:</div>
-          <div class="rid"><span id="roomId">0000</span><button class="icon-btn sm" id="btnCopy" aria-label="Copy join code">⧉</button></div>
-          <div class="qr" id="qrBox"></div>
-          <div class="dim" id="qrCaption">Scan to join</div>
-          <button class="link" id="btnMarker" hidden>MY AR MARKER</button>
+          <div class="rid-box">
+            <div class="rid-label">Room ID:</div>
+            <div class="rid"><span id="roomId">0000</span><button class="icon-btn sm" id="btnCopy" aria-label="Copy join code">⧉</button></div>
+            <button class="link" id="btnMarker" hidden>MY AR MARKER</button>
+          </div>
+          <div class="qr-box">
+            <div class="qr" id="qrBox"></div>
+            <div class="dim" id="qrCaption">Scan to join</div>
+          </div>
         </div>
       </section>
 
@@ -154,8 +159,19 @@
           <button data-aim="lock"><span>MANUAL LOCK<br><small>tap a name, then fire</small></span></button>
         </div>
       </div>
+      <div class="field">
+        <span>Language</span>
+        <div class="seg two" id="setLang">
+          <button data-lang="ar"><span>العربية</span></button>
+          <button data-lang="en"><span>English</span></button>
+        </div>
+      </div>
       <label class="check"><input type="checkbox" id="setSound"> Sound effects</label>
       <label class="check"><input type="checkbox" id="setVibrate"> Vibration on hit</label>
+      <div class="field">
+        <span>Updates</span>
+        <div class="row"><span class="dim" id="verText">Version 1</span><button class="btn sm" id="btnUpdate">CHECK FOR UPDATE</button></div>
+      </div>
       <p class="dim">The camera image stays on your phone. Only small text messages (hit, HP, ready…) are sent to the other phones.</p>
     </div>
   </section>
@@ -163,13 +179,7 @@
   <!-- ============================ HOW TO ============================ -->
   <section id="s-howto" class="screen">
     <header class="bar"><h2>HOW TO PLAY</h2><button class="btn back" data-go="menu">◀ BACK</button></header>
-    <ol class="how">
-      <li><b>Connect.</b> One player taps <em>CREATE ROOM</em>. Everyone else taps <em>JOIN ROOM</em> and picks the room, types the Room ID, or scans the QR code.</li>
-      <li><b>Ready up.</b> Everybody taps READY, the host taps START MATCH.</li>
-      <li><b>See &amp; aim.</b> Your own camera shows the real world. Aim the crosshair at a friend's <em>AR marker</em> (a QR they chose to show), or lock their name with <em>Manual lock</em>.</li>
-      <li><b>Strike.</b> Press FIRE. Damage, HP and kills are virtual and only exist in the game. First to the kill goal wins.</li>
-      <li><b>Play fair.</b> Only people who joined your room can be hit. Never aim at anyone who isn't playing.</li>
-    </ol>
+    <ol class="how" id="howList"></ol>
   </section>
 
 </main>

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "native": 1,
+  "files": {
+    "css/style.css": "2962714b2e4db9b574da776856242781114ed5f413a511a3546db8f1978b4726",
+    "index.html": "df551c5bfff72e80ae06b17e06d045a5d074bc75fd8b8d8854a57161933f2739",
+    "js/app.js": "3c7d75731829f8dc0075f75a52aa3ad44e1aca10bdc67fecd9ed31e972d5e5f7",
+    "js/ar.js": "9c6a202c52297f9d9c7e7f126b428147b4e32b3eadc2b9a566fd8d767c72554c",
+    "js/i18n.js": "d476209e27cc86ea170c2dbc0c9b4203442e367921d7ec35ae37ae32dddf6cd6",
+    "js/net.js": "c44a14d19c0756fef744d896848c8bad11258e2962274d1d6bd9654e2424b12e",
+    "js/room.js": "8c2d7dbd344ea0bbdd6436e4e855701d51eb4d9f5b017072e5fe72914efdfa06",
+    "js/updater.js": "5f8ab711adceb3c407af906a1a40f60aaff8f78acef49690cbe64ce52c756624",
+    "version.json": "2b4248702881de2f5638efe96b233de1c0dd9be5dd24ec35ad030d6b06aede9a"
+  }
+}

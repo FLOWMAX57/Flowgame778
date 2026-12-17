@@ -65,6 +65,7 @@ public class RealStrikeNetPlugin extends Plugin {
         PackageManager pm = c.getPackageManager();
         WifiManager wm = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         JSObject o = new JSObject();
+        o.put("nativeLevel", 1); // raise together with NATIVE_LEVEL in scripts/make-update.mjs
         o.put("sdk", Build.VERSION.SDK_INT);
         boolean direct = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT);
         o.put("wifiDirect", direct);

@@ -8,6 +8,7 @@
     "test": "node --test test/js/room.test.mjs test/js/net.test.mjs test/js/e2e-real-sockets.test.mjs && bash scripts/test-native.sh",
     "vendor": "node scripts/vendor.mjs",
     "android:add": "npx cap add android",
+    "update": "node scripts/make-update.mjs --bump",
     "android:setup": "node scripts/android-setup.mjs",
     "android:sync": "npm run vendor && npx cap sync android",
     "android:debug": "cd android && ./gradlew assembleDebug"

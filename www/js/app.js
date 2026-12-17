@@ -1,6 +1,8 @@
 import { HostSession, ClientSession, DEFAULTS } from './room.js';
 import { isNative, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
 import { Camera, markerPayload, parseMarker, qrSvg } from './ar.js';
+import { T, startI18n, setLang, lang, HOW } from './i18n.js';
+import { checkUpdate, applyUpdate, currentVersion, registerSw, swSend } from './updater.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -8,7 +10,7 @@ const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo'); // UI preview for desktop screenshots only, no networking
 
 // ------------------------------------------------------------------------------ state
-const defaults = { name: 'Player_' + Math.floor(100 + Math.random() * 900), aim: 'marker', sound: true, vibrate: true };
+const defaults = { lang: 'ar', name: 'Player_' + Math.floor(100 + Math.random() * 900), aim: 'marker', sound: true, vibrate: true };
 const settings = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('rs.settings') || '{}') }; } catch { return { ...defaults }; } })();
 const saveSettings = () => { try { localStorage.setItem('rs.settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 
@@ -56,6 +58,13 @@ const buzz = (ms) => { if (settings.vibrate && navigator.vibrate) navigator.vibr
 
 // ------------------------------------------------------------------------------ boot
 async function boot() {
+  startI18n();
+  $('#howList').innerHTML = HOW[lang === 'ar' ? 'ar' : 'en'].map((x) => `<li>${x}</li>`).join('');
+  $$('#setLang button').forEach((b) => { b.classList.toggle('on', b.dataset.lang === lang); b.addEventListener('click', () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }); });
+  $('#btnUpdate').addEventListener('click', () => doCheckUpdate(true));
+  $('#updNow').addEventListener('click', () => installUpdate());
+  $('#updLater').addEventListener('click', () => { $('#updBanner').hidden = true; });
+  currentVersion().then((v) => { $('#verText').textContent = 'Version ' + v; });
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
   $('#btnPlay').addEventListener('click', () => { show('lobby'); refreshCaps(); });
   $('#btnBack').addEventListener('click', () => { if (S.role) leaveRoom(); show('menu'); });
@@ -107,6 +116,34 @@ async function boot() {
   if (!S.plug) $('#nativeWarn').hidden = false;
   S.cam = new Camera($('#cam'));
   await refreshCaps();
+  await registerSw();
+  swSend({ t: 'ok' }); // startup succeeded: an update that was just applied is good
+  setTimeout(() => doCheckUpdate(false), 2500);
+}
+
+// ------------------------------------------------------------------------------ in-app update
+let pendingUpdate = null;
+async function doCheckUpdate(manual) {
+  try {
+    const u = await checkUpdate();
+    if (!u) { if (manual) toast('You have the latest version'); return; }
+    const level = S.caps?.nativeLevel || 1;
+    if (u.native > level) { if (manual) toast('This update needs a new APK (native change)', 5000); return; }
+    pendingUpdate = u;
+    $('#updText').textContent = `Update available (v${u.v})`;
+    $('#updBanner').hidden = false;
+    if (manual) { show('menu'); }
+  } catch { if (manual) toast('Could not check for updates (offline?)'); }
+}
+async function installUpdate() {
+  if (!pendingUpdate) return;
+  if (S.role) return toast('Leave the room first');
+  $('#updNow').disabled = true;
+  try {
+    await applyUpdate(pendingUpdate);
+    toast('Update installed. Restarting…');
+    setTimeout(() => location.reload(), 900);
+  } catch { toast('Update failed. Nothing was changed.', 4000); $('#updNow').disabled = false; }
 }
 
 async function refreshCaps() {
@@ -335,7 +372,7 @@ function openMarker() {
 }
 function onConsentToggle(e) {
   const on = e.target.checked;
-  if (on && !confirm('Allow players in THIS room to identify you with your AR marker?\n\nIt only works while you show the marker, and you can switch it off at any time.')) { e.target.checked = false; return; }
+  if (on && !confirm(T('Allow players in THIS room to identify you with your AR marker?\n\nIt only works while you show the marker, and you can switch it off at any time.'))) { e.target.checked = false; return; }
   isHost() ? S.host.setMarker(on) : S.client.setMarker(on);
 }
 
@@ -399,7 +436,7 @@ function renderLobby() {
     for (const p of snap.players) {
       const li = document.createElement('li');
       const st = !p.conn ? ['off', 'Offline'] : p.ready ? ['ready', 'Ready'] : ['wait', 'Not ready'];
-      li.innerHTML = `<div class="av">${esc((p.name || '?')[0].toUpperCase())}</div><div class="pn">${p.host ? '<span class="crown">♛</span>' : ''}${esc(p.name)}${p.pid === myPid() ? ' (you)' : ''}</div><div class="st ${st[0]}">● ${st[1]}</div>`;
+      li.innerHTML = `<div class="av">${esc((p.name || '?')[0].toUpperCase())}</div><div class="pn">${p.host ? '<span class="crown">♛</span>' : ''}<bdi>${esc(p.name)}</bdi>${p.pid === myPid() ? ' <small class="dim">(you)</small>' : ''}</div><div class="st ${st[0]}">● <span>${st[1]}</span></div>`;
       list.appendChild(li);
     }
     for (let i = snap.players.length; i < max; i++) {
