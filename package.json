@@ -1,0 +1,22 @@
+{
+  "name": "realstrike",
+  "version": "0.1.0",
+  "private": true,
+  "description": "REAL STRIKE - AR multiplayer with real phone-to-phone Wi-Fi / Wi-Fi Direct connection",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/js/room.test.mjs test/js/net.test.mjs test/js/e2e-real-sockets.test.mjs && bash scripts/test-native.sh",
+    "vendor": "node scripts/vendor.mjs",
+    "android:add": "npx cap add android",
+    "android:setup": "node scripts/android-setup.mjs",
+    "android:sync": "npm run vendor && npx cap sync android",
+    "android:debug": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^1.4.4"
+  }
+}

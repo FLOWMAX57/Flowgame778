@@ -1,0 +1,51 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Room logic + join-code tests
+        run: node --test test/js/room.test.mjs test/js/net.test.mjs
+      - name: Real-socket transport tests (Java)
+        run: bash scripts/test-native.sh
+      - name: End-to-end over real sockets (JVM processes + room logic)
+        run: node --test test/js/e2e-real-sockets.test.mjs
+
+  apk:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v3
+      - name: Install JS dependencies
+        run: npm install --no-audit --no-fund
+      - name: Vendor QR libraries (so the app works without internet)
+        run: npm run vendor
+      - name: Generate Android project
+        run: npx cap add android
+      - name: Install native network plugin + permissions
+        run: node scripts/android-setup.mjs
+      - name: Sync web assets
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realstrike-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

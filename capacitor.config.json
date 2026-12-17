@@ -1,0 +1,6 @@
+{
+  "appId": "com.flowmax.realstrike",
+  "appName": "REAL STRIKE",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

@@ -1,0 +1,577 @@
+import { HostSession, ClientSession, DEFAULTS } from './room.js';
+import { isNative, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
+import { Camera, markerPayload, parseMarker, qrSvg } from './ar.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const params = new URLSearchParams(location.search);
+const DEMO = params.get('demo'); // UI preview for desktop screenshots only, no networking
+
+// ------------------------------------------------------------------------------ state
+const defaults = { name: 'Player_' + Math.floor(100 + Math.random() * 900), aim: 'marker', sound: true, vibrate: true };
+const settings = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('rs.settings') || '{}') }; } catch { return { ...defaults }; } })();
+const saveSettings = () => { try { localStorage.setItem('rs.settings', JSON.stringify(settings)); } catch { /* ignore */ } };
+
+const S = {
+  plug: null, caps: null, mode: 'lan',
+  role: null, host: null, client: null, session: null,
+  snap: null, snapAt: 0, joinCode: '', hostInfo: null,
+  cam: null, camOn: false,
+  ammo: 12, reloading: false, lock: null, ready: false, matchActive: false,
+  lastHpShown: 100, scanTimer: null, qrTimer: null, roomPushT: 0,
+};
+const MAG = 12;
+
+// ------------------------------------------------------------------------------ helpers
+function show(name) {
+  $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 's-' + name));
+}
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const myPid = () => (S.role === 'host' ? S.host?.hostPid : S.client?.pid);
+const meInfo = () => S.snap?.players.find((p) => p.pid === myPid()) || null;
+const isHost = () => S.role === 'host';
+
+let actx;
+function beep(kind) {
+  if (!settings.sound) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    const [f0, f1, d] = kind === 'shot' ? [320, 80, 0.12] : kind === 'hit' ? [140, 50, 0.25] : kind === 'tick' ? [660, 660, 0.08] : [880, 1320, 0.2];
+    o.type = kind === 'shot' ? 'sawtooth' : 'square';
+    o.frequency.setValueAtTime(f0, actx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(f1, actx.currentTime + d);
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + d);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
+  } catch { /* audio is optional */ }
+}
+const buzz = (ms) => { if (settings.vibrate && navigator.vibrate) navigator.vibrate(ms); };
+
+// ------------------------------------------------------------------------------ boot
+async function boot() {
+  $$('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+  $('#btnPlay').addEventListener('click', () => { show('lobby'); refreshCaps(); });
+  $('#btnBack').addEventListener('click', () => { if (S.role) leaveRoom(); show('menu'); });
+
+  // settings
+  $('#setName').value = settings.name;
+  $('#setName').addEventListener('input', (e) => { settings.name = e.target.value.trim().slice(0, 16) || defaults.name; saveSettings(); });
+  $('#setSound').checked = settings.sound; $('#setVibrate').checked = settings.vibrate;
+  $('#setSound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
+  $('#setVibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
+  const syncAim = () => $$('#setAim button').forEach((b) => b.classList.toggle('on', b.dataset.aim === settings.aim));
+  $$('#setAim button').forEach((b) => b.addEventListener('click', () => { settings.aim = b.dataset.aim; saveSettings(); syncAim(); }));
+  syncAim();
+
+  // lobby actions
+  $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('#btnCreate').addEventListener('click', createRoom);
+  $('#btnJoin').addEventListener('click', openJoin);
+  $('#btnReady').addEventListener('click', toggleReady);
+  $('#btnStart').addEventListener('click', startMatch);
+  $('#btnCopy').addEventListener('click', copyCode);
+  $('#btnMarker').addEventListener('click', openMarker);
+
+  // join sheet
+  $('#joinClose').addEventListener('click', closeJoin);
+  $$('#joinTabs button').forEach((b) => b.addEventListener('click', () => joinTab(b.dataset.tab)));
+  $('#btnRescan').addEventListener('click', scanRooms);
+  $('#btnJoinId').addEventListener('click', joinById);
+  $('#btnJoinCode').addEventListener('click', () => joinByCode($('#joinCode').value));
+
+  // marker sheet
+  $('#markerClose').addEventListener('click', () => { $('#sheetMarker').hidden = true; });
+  $('#consentMarker').addEventListener('change', onConsentToggle);
+
+  // HUD
+  $('#btnFire').addEventListener('click', onFire);
+  $('#btnReload').addEventListener('click', reload);
+  $('#btnPause').addEventListener('click', () => { $('#ovPause').hidden = false; });
+  $('#btnResume').addEventListener('click', () => { $('#ovPause').hidden = true; });
+  $('#btnLeave').addEventListener('click', () => { $('#ovPause').hidden = true; leaveRoom(); show('lobby'); });
+  $('#btnExit').addEventListener('click', () => { leaveRoom(); show('lobby'); });
+  $('#btnRematch').addEventListener('click', () => { if (isHost()) S.host.rematch(); else toast('Waiting for the host to start a rematch'); });
+
+  setInterval(tickHud, 250);
+
+  if (DEMO) return demo(DEMO);
+
+  S.plug = getPlugin();
+  if (!S.plug) $('#nativeWarn').hidden = false;
+  S.cam = new Camera($('#cam'));
+  await refreshCaps();
+}
+
+async function refreshCaps() {
+  if (!S.plug) { S.caps = { wifiDirect: false, wifiEnabled: false, ip: '' }; renderMode(); return; }
+  try { S.caps = await S.plug.capabilities(); } catch { S.caps = { wifiDirect: false }; }
+  renderMode();
+}
+
+function setMode(m) {
+  if (S.role) return toast('Leave the room first to change the connection type');
+  if (m === 'p2p' && !S.caps?.wifiDirect) return toast('This phone does not support Wi-Fi Direct');
+  S.mode = m; renderMode();
+}
+
+function renderMode() {
+  $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
+  $('#modeP2p').disabled = !!S.plug && !S.caps?.wifiDirect;
+  const c = S.caps || {};
+  let n;
+  if (!S.plug) n = 'Preview only. Install the Android app to connect.';
+  else if (S.mode === 'lan') n = c.wifiEnabled === false ? 'Wi-Fi is off. Turn it on (or start a hotspot).' : `Same router or hotspot. This phone: ${c.ip || 'no IP yet'}`;
+  else n = !c.wifiDirect ? 'Wi-Fi Direct not available on this phone.' : (c.sdk >= 29 ? 'Phone-to-phone, no router. QR joins instantly.' : 'Phone-to-phone, no router. The host must accept the invitation.') + (c.locationEnabled === false && c.sdk < 33 ? ' Turn Location on.' : '');
+  $('#modeNote').textContent = n;
+}
+
+// ------------------------------------------------------------------------------ rooms
+async function ensureP2pPermission() {
+  if (S.mode !== 'p2p' || S.caps?.p2pPermission) return true;
+  try {
+    const r = await S.plug.requestP2pPermission();
+    if (r.granted) { S.caps.p2pPermission = true; return true; }
+  } catch { /* fallthrough */ }
+  toast('Wi-Fi Direct needs the "Nearby devices" permission');
+  return false;
+}
+
+function newHostNet() { return hostNetFor(S.plug); }
+
+async function createRoom() {
+  if (!S.plug) return toast('Open the Android app to create a room');
+  if (S.role) leaveRoom();
+  if (S.mode === 'lan' && S.caps?.wifiEnabled === false) return toast('Turn Wi-Fi on first');
+  if (!(await ensureP2pPermission())) return;
+  const roomId = randomRoomId();
+  $('#btnCreate').disabled = true;
+  try {
+    const res = await S.plug.startHost({ roomId, name: settings.name, maxPlayers: DEFAULTS.maxPlayers, mode: S.mode });
+    if (S.mode === 'lan' && !res.ip) { await S.plug.stopHost(); throw new Error('no-ip'); }
+    await removeAllListeners(S.plug);
+    const host = new HostSession(newHostNet(), { roomId, hostName: settings.name });
+    S.role = 'host'; S.host = host; S.session = host; S.hostInfo = res;
+    S.joinCode = buildJoinCode({ mode: res.mode, roomId, ip: res.ip, port: res.port, ssid: res.ssid, pass: res.pass });
+    host.on('snap', onSnap);
+    host.on('event', onEvent);
+    onSnap(host.snapshot());
+    showRoom(roomId);
+    toast(S.mode === 'lan' ? 'Room open. Friends on the same Wi-Fi can join.' : 'Wi-Fi Direct group ready. Friends scan the QR.');
+  } catch (e) {
+    const m = String(e?.message || e);
+    toast(m === 'permission' ? 'Permission needed' : m === 'no-ip' ? 'No Wi-Fi address. Connect to Wi-Fi or start a hotspot.' : 'Could not create the room: ' + m);
+  } finally { $('#btnCreate').disabled = false; }
+}
+
+function showRoom(roomId) {
+  $('#roomEmpty').hidden = true; $('#roomFull').hidden = false;
+  $('#roomId').textContent = roomId;
+  const svg = S.joinCode ? qrSvg(S.joinCode) : '';
+  const box = $('#qrBox');
+  box.classList.toggle('none', !svg);
+  box.innerHTML = svg || (S.role === 'host' ? 'QR unavailable<br>use Room ID' : 'Joined');
+  $('#qrCaption').textContent = S.role === 'host' ? 'Scan to join' : 'Connected';
+  $('#btnCopy').style.visibility = S.role === 'host' ? 'visible' : 'hidden';
+  $('#btnMarker').hidden = false;
+  if (S.role !== 'host') box.innerHTML = '<div style="font-size:42px;color:#2a9d4a">✔</div>';
+  renderLobby();
+}
+
+function copyCode() {
+  if (!S.joinCode) return;
+  (navigator.clipboard?.writeText(S.joinCode) || Promise.reject()).then(() => toast('Join code copied'), () => toast(S.joinCode, 6000));
+}
+
+function leaveRoom() {
+  try { S.client?.leave(); } catch { /* ignore */ }
+  try { S.host?.close(); } catch { /* ignore */ }
+  if (S.plug) {
+    if (S.role === 'host') S.plug.stopHost().catch(() => {});
+    S.plug.disconnect().catch(() => {});
+    S.plug.keepAwake({ on: false }).catch(() => {});
+    removeAllListeners(S.plug);
+  }
+  stopCamera();
+  Object.assign(S, { role: null, host: null, client: null, session: null, snap: null, joinCode: '', ready: false, matchActive: false, lock: null });
+  $('#roomEmpty').hidden = false; $('#roomFull').hidden = true;
+  ['ovCount', 'ovHit', 'ovDead', 'ovEnd', 'ovPause'].forEach((i) => { $('#' + i).hidden = true; });
+  $('#netBanner').hidden = true;
+  renderLobby();
+}
+
+// ------------------------------------------------------------------------------ joining
+function openJoin() {
+  if (!S.plug) return toast('Open the Android app to join a room');
+  if (S.role) return toast('You are already in a room');
+  $('#sheetJoin').hidden = false;
+  joinTab('near');
+}
+function closeJoin() {
+  $('#sheetJoin').hidden = true;
+  stopQrScan();
+}
+function joinTab(t) {
+  $$('#joinTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $$('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + t));
+  stopQrScan();
+  if (t === 'near') scanRooms();
+  if (t === 'qr') startQrScan();
+  if (t === 'id') $('#idNote').textContent = S.mode === 'p2p' ? 'Wi-Fi Direct: use NEARBY or SCAN QR (they carry the group password).' : '';
+}
+
+let scanSeq = 0;
+async function scanRooms() {
+  if (!(await ensureP2pPermission())) return;
+  const seq = ++scanSeq;
+  const list = $('#roomList');
+  list.innerHTML = '';
+  $('#scanState').textContent = 'Searching…';
+  const add = (r) => {
+    if (seq !== scanSeq || $$('#roomList li').some((li) => li.dataset.k === r.roomId + (r.ip || r.deviceAddress))) return;
+    const li = document.createElement('li');
+    li.dataset.k = r.roomId + (r.ip || r.deviceAddress);
+    li.innerHTML = `<div class="rn">Room ${esc(r.roomId)} · ${esc(r.name || '?')}<small>${r.mode === 'lan' ? `${r.players}/${r.max} players · ${esc(r.state)}` : 'Wi-Fi Direct'}</small></div>`;
+    const b = document.createElement('button');
+    b.className = 'btn red sm'; b.textContent = 'JOIN';
+    b.disabled = r.state === 'playing';
+    b.addEventListener('click', () => joinWith({ ...r, mode: S.mode }));
+    li.appendChild(b); list.appendChild(li);
+  };
+  const handle = await S.plug.addListener('room', add);
+  try {
+    const res = await S.plug.scan({ mode: S.mode, roomId: '*', timeoutMs: 3500 });
+    (res.rooms || []).forEach(add);
+    if (seq === scanSeq) $('#scanState').textContent = list.children.length ? 'Rooms found' : 'No rooms found. Ask the host to check the connection type.';
+  } catch (e) {
+    if (seq === scanSeq) $('#scanState').textContent = 'Search failed: ' + (e?.message || e);
+  } finally { handle.remove(); }
+}
+
+async function joinById() {
+  const id = $('#joinId').value.trim();
+  if (!/^\d{4}$/.test(id)) return toast('Room ID is 4 digits');
+  if (S.mode === 'p2p') return toast('Wi-Fi Direct: use NEARBY or SCAN QR');
+  $('#idNote').textContent = 'Looking for room ' + id + '…';
+  try {
+    const res = await S.plug.scan({ mode: 'lan', roomId: id, timeoutMs: 3000 });
+    const r = (res.rooms || [])[0];
+    if (!r) { $('#idNote').textContent = 'Room not found. Same Wi-Fi? Some routers block discovery: use SCAN QR.'; return; }
+    joinWith({ ...r, mode: 'lan' });
+  } catch (e) { $('#idNote').textContent = 'Search failed: ' + (e?.message || e); }
+}
+
+function joinByCode(text) {
+  const t = parseJoinCode(text);
+  if (!t) return toast('That join code is not valid');
+  if (t.mode !== S.mode) { S.mode = t.mode; renderMode(); }
+  joinWith(t);
+}
+
+async function startQrScan() {
+  const hint = $('#qrState');
+  if (!globalThis.jsQR) { hint.textContent = 'QR scanner not bundled in this build. Use NEARBY or CODE.'; return; }
+  try { await startCamera(); } catch { hint.textContent = 'Camera permission is needed to scan.'; return; }
+  hint.textContent = "Point at the host's QR code";
+  S.qrTimer = setInterval(() => {
+    const txt = S.cam.decodeFrame(480);
+    const t = txt && parseJoinCode(txt);
+    if (t) { stopQrScan(); beep('ok'); joinByCode(txt); }
+  }, 160);
+}
+function stopQrScan() {
+  clearInterval(S.qrTimer); S.qrTimer = null;
+  if (!S.matchActive && !S.role) stopCamera();
+}
+
+async function joinWith(t) {
+  if (!(await ensureP2pPermission())) return;
+  closeJoin();
+  await removeAllListeners(S.plug);
+  const net = clientNetFor(S.plug);
+  const client = new ClientSession(net, { name: settings.name, roomId: t.roomId });
+  S.role = 'client'; S.client = client; S.session = client; S.hostInfo = t; S.joinCode = '';
+  client.on('snap', onSnap);
+  client.on('event', onEvent);
+  client.on('joined', () => { showRoom(client.roomId); toast('Joined room ' + client.roomId); });
+  client.on('denied', (why) => {
+    const m = { full: 'Room is full', started: 'Match already started', room: 'Wrong room', version: 'Update the app (different version)', token: 'Could not rejoin' }[why] || 'Join refused';
+    toast(m); leaveRoom();
+  });
+  client.on('closed', () => { toast('The host closed the room'); leaveRoom(); show('lobby'); });
+  client.on('link', onLink);
+  $('#roomEmpty').hidden = true; $('#roomFull').hidden = false; $('#roomId').textContent = t.roomId;
+  $('#qrBox').innerHTML = '<div class="dim" style="color:#333">Connecting…</div>';
+  try {
+    await S.plug.connect({ mode: t.mode, ip: t.ip || '', port: t.port, roomId: t.roomId, ssid: t.ssid || '', pass: t.pass || '', deviceAddress: t.deviceAddress || '' });
+  } catch (e) { toast('Could not connect: ' + (e?.message || e)); leaveRoom(); }
+}
+
+function onLink(state, detail) {
+  const b = $('#netBanner');
+  if (state === 'connected') { b.hidden = true; if (S.matchActive) toast('Reconnected'); }
+  else if (state === 'reconnecting') { b.hidden = false; b.className = 'banner'; b.textContent = 'Connection lost. Reconnecting…'; }
+  else if (state === 'failed') { toast(detail === 'full' ? 'Room is full' : 'Could not reach the room. Same network? Is the host still open?', 4000); leaveRoom(); }
+  else if (state === 'lost') { toast('Disconnected from the host', 4000); leaveRoom(); show('lobby'); }
+  wifi(state === 'connected' ? 'ok' : state === 'reconnecting' || state === 'connecting' ? 'mid' : 'bad');
+}
+const wifi = (k) => { $('#wifiDot').className = 'wifi ' + k; };
+
+// ------------------------------------------------------------------------------ marker / consent
+function openMarker() {
+  const s = S.session;
+  const pid = myPid();
+  if (!s || !pid) return;
+  const mk = isHost() ? s.mk : s.mk;
+  $('#markerQr').innerHTML = qrSvg(markerPayload(mk, pid), 1) || '<div class="dim" style="color:#333">QR library missing</div>';
+  $('#consentMarker').checked = !!meInfo()?.marker;
+  $('#sheetMarker').hidden = false;
+}
+function onConsentToggle(e) {
+  const on = e.target.checked;
+  if (on && !confirm('Allow players in THIS room to identify you with your AR marker?\n\nIt only works while you show the marker, and you can switch it off at any time.')) { e.target.checked = false; return; }
+  isHost() ? S.host.setMarker(on) : S.client.setMarker(on);
+}
+
+// ------------------------------------------------------------------------------ session events
+function onSnap(snap) {
+  S.snap = snap; S.snapAt = Date.now();
+  renderLobby();
+  if (S.matchActive || snap.phase === 'playing') renderHud();
+  if (snap.phase === 'lobby' && S.matchActive) endMatchUi();
+  if (isHost()) {
+    const now = Date.now();
+    if (now - S.roomPushT > 400) {
+      S.roomPushT = now;
+      S.plug?.setRoomInfo({ players: S.host.connectedCount(), state: snap.phase === 'lobby' ? 'lobby' : 'playing' }).catch(() => {});
+    }
+  }
+}
+
+function onEvent(e) {
+  const me = myPid();
+  switch (e.k) {
+    case 'countdown': enterMatchUi(e.in); break;
+    case 'go': $('#ovCount').hidden = true; beep('ok'); break;
+    case 'hit':
+      if (e.vic === me) {
+        $('#hitDmg').textContent = e.dmg; flash('#ovHit', 900); beep('hit'); buzz(120);
+      }
+      if (e.by === me) popDamage(e.dmg);
+      break;
+    case 'kill':
+      if (e.by === me) toast('ELIMINATED ' + nameOf(e.vic));
+      if (e.vic === me) { $('#ovDead').hidden = false; S.lock = null; buzz([80, 60, 200]); }
+      break;
+    case 'respawn': if (e.pid === me) { $('#ovDead').hidden = true; S.ammo = MAG; renderAmmo(); } break;
+    case 'blocked':
+      if (e.by === me && e.reason === 'consent') toast(nameOf(e.vic) + ' has not enabled markers');
+      break;
+    case 'down': if (e.pid !== me) toast(nameOf(e.pid) + ' lost connection'); break;
+    case 'back': if (e.pid !== me) toast(nameOf(e.pid) + ' is back'); break;
+    case 'left': toast(nameOf(e.pid) + ' left'); break;
+    case 'end': showResults(); break;
+    default: break;
+  }
+}
+const nameOf = (pid) => S.snap?.players.find((p) => p.pid === pid)?.name || 'player';
+function flash(sel, ms) { const el = $(sel); el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, ms); }
+function popDamage(d) {
+  const el = $('#dmgPop'); el.textContent = 'Damage: ' + d; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 700);
+}
+
+// ------------------------------------------------------------------------------ lobby rendering
+function renderLobby() {
+  const snap = S.snap;
+  const list = $('#pList');
+  const max = snap?.max || DEFAULTS.maxPlayers;
+  $('#pCount').textContent = snap ? snap.players.filter((p) => p.conn).length : 0;
+  $('#pMax').textContent = max;
+  list.innerHTML = '';
+  if (snap) {
+    for (const p of snap.players) {
+      const li = document.createElement('li');
+      const st = !p.conn ? ['off', 'Offline'] : p.ready ? ['ready', 'Ready'] : ['wait', 'Not ready'];
+      li.innerHTML = `<div class="av">${esc((p.name || '?')[0].toUpperCase())}</div><div class="pn">${p.host ? '<span class="crown">♛</span>' : ''}${esc(p.name)}${p.pid === myPid() ? ' (you)' : ''}</div><div class="st ${st[0]}">● ${st[1]}</div>`;
+      list.appendChild(li);
+    }
+    for (let i = snap.players.length; i < max; i++) {
+      const li = document.createElement('li'); li.className = 'slot';
+      li.innerHTML = '<div class="av">＋</div><div class="pn">Invite Friend</div>';
+      li.addEventListener('click', () => toast(isHost() ? 'Friends: JOIN ROOM → scan the QR or type the Room ID' : 'Only the host invites players'));
+      list.appendChild(li);
+    }
+  }
+  const lobbyPhase = !snap || snap.phase === 'lobby';
+  const me = meInfo();
+  $('#btnReady').disabled = !S.role || !lobbyPhase;
+  $('#btnReady').innerHTML = me?.ready && !isHost() ? '✖ NOT READY' : '✔ READY';
+  $('#btnStart').disabled = !(isHost() && S.host.canStart());
+  $('#btnStart').style.visibility = !S.role || isHost() ? 'visible' : 'hidden';
+  $('#btnCreate').disabled = !!S.role;
+  $('#btnJoin').disabled = !!S.role;
+  if (S.role && S.client?.link === 'connected') wifi('ok'); else if (isHost()) wifi('ok'); else if (!S.role) wifi('');
+}
+
+function toggleReady() {
+  if (!S.role) return;
+  startCamera().catch(() => {}); // asks for the camera permission now, on a tap, instead of at match start
+  if (isHost()) { S.host.setReady(true); toast('Host is always ready. Press START MATCH when everyone is ready.'); return; }
+  S.ready = !meInfo()?.ready;
+  S.client.setReady(S.ready);
+}
+
+function startMatch() { if (isHost()) { startCamera().catch(() => {}); S.host.startMatch(); } }
+
+// ------------------------------------------------------------------------------ camera
+async function startCamera() {
+  if (S.camOn) return;
+  await S.cam.start();
+  S.camOn = true; $('#cam').classList.add('on');
+}
+function stopCamera() {
+  clearInterval(S.qrTimer); S.qrTimer = null;
+  if (S.cam) S.cam.stop();
+  S.camOn = false; $('#cam').classList.remove('on');
+}
+
+// ------------------------------------------------------------------------------ match UI
+function enterMatchUi(ms) {
+  S.matchActive = true; S.ammo = MAG; S.reloading = false; S.lock = null; renderAmmo();
+  closeJoin(); $('#sheetMarker').hidden = true;
+  $('#ovEnd').hidden = true; $('#ovDead').hidden = true;
+  show('game');
+  S.plug?.keepAwake({ on: true }).catch(() => {});
+  startCamera().catch(() => toast('Camera unavailable. Use Manual lock.', 4000));
+  $('#ovCount').hidden = false;
+  let n = Math.ceil(ms / 1000);
+  const step = () => { $('#countNum').textContent = n; beep('tick'); if (--n >= 0 && !$('#ovCount').hidden) setTimeout(step, 1000); };
+  step();
+  renderHud();
+}
+
+function endMatchUi() {
+  S.matchActive = false;
+  S.plug?.keepAwake({ on: false }).catch(() => {});
+  ['ovHit', 'ovDead', 'ovEnd', 'ovCount'].forEach((i) => { $('#' + i).hidden = true; });
+  show('lobby');
+}
+
+function renderHud() {
+  const snap = S.snap; const me = meInfo();
+  if (!snap || !me) return;
+  $('#hpNum').textContent = me.hp;
+  $('#hpFill').style.width = (100 * me.hp / (snap.maxHp || 100)) + '%';
+  $('#scoreNum').textContent = me.score;
+  $('#killNum').textContent = me.kills;
+  $('#goalNum').textContent = snap.goal;
+  if (me.dead) { $('#respT').textContent = Math.max(0, Math.ceil(me.respIn / 1000)); $('#ovDead').hidden = false; }
+  else if (!$('#ovDead').hidden) $('#ovDead').hidden = true;
+
+  const box = $('#targets');
+  box.innerHTML = '';
+  for (const p of snap.players) {
+    if (p.pid === me.pid) continue;
+    const c = document.createElement('button');
+    c.className = 'chip' + (S.lock === p.pid ? ' sel' : '') + (!p.conn ? ' off' : '') + (p.dead ? ' dead' : '');
+    c.innerHTML = `${esc(p.name)}<div class="mini"><i style="width:${100 * p.hp / (snap.maxHp || 100)}%"></i></div>`;
+    c.addEventListener('click', () => {
+      if (settings.aim !== 'lock') return toast('Marker mode: aim the crosshair at their marker');
+      S.lock = S.lock === p.pid ? null : p.pid; renderHud();
+    });
+    box.appendChild(c);
+  }
+  const lockedName = S.lock ? nameOf(S.lock) : '';
+  $('#lockName').textContent = lockedName;
+  $('#cross').classList.toggle('locked', !!S.lock);
+  $('#aimHint').textContent = settings.aim === 'marker'
+    ? (globalThis.jsQR ? 'Aim at a player’s AR marker and press FIRE' : 'Marker scanner missing in this build: switch to Manual lock')
+    : (S.lock ? '' : 'Tap a player’s name to lock, then FIRE');
+}
+
+function tickHud() {
+  if (!S.matchActive || !S.snap) return;
+  const snap = S.snap;
+  if (snap.phase === 'playing') {
+    const left = Math.max(0, snap.endsIn - (Date.now() - S.snapAt));
+    const s = Math.ceil(left / 1000);
+    $('#clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  const me = meInfo();
+  if (me?.dead) $('#respT').textContent = Math.max(0, Math.ceil((me.respIn - (Date.now() - S.snapAt)) / 1000));
+}
+
+// ------------------------------------------------------------------------------ shooting
+function renderAmmo() {
+  $('#ammo').textContent = S.ammo;
+  $('#btnReload').classList.toggle('busy', S.reloading);
+}
+function reload() {
+  if (S.reloading || S.ammo === MAG) return;
+  S.reloading = true; renderAmmo();
+  setTimeout(() => { S.ammo = MAG; S.reloading = false; renderAmmo(); }, 1200);
+}
+
+function onFire() {
+  const snap = S.snap; const me = meInfo();
+  if (!snap || snap.phase !== 'playing' || !me || me.dead) return;
+  if (S.reloading) return;
+  if (S.ammo <= 0) return reload();
+  S.ammo--; renderAmmo(); beep('shot'); buzz(25);
+  const m = $('#muzzle'); m.classList.remove('show'); void m.offsetWidth; m.classList.add('show');
+
+  let target = null, via = 'lock';
+  if (settings.aim === 'marker') {
+    // One decode, only now: the marker must be under the crosshair, belong to this room and be a player who opted in.
+    const mk = parseMarker(S.camOn ? S.cam.decodeCentre() : null);
+    if (mk && mk.mk === S.session.mk && mk.pid !== me.pid && snap.players.some((p) => p.pid === mk.pid)) { target = mk.pid; via = 'marker'; }
+    else toast('No marker in the crosshair', 900);
+  } else {
+    target = S.lock;
+    if (!target) toast('Tap a name to lock a target first', 1200);
+  }
+  if (target) (isHost() ? S.host.fire(target, via) : S.client.fire(target, via));
+  if (S.ammo === 0) reload();
+}
+
+function showResults() {
+  const snap = S.snap;
+  if (!snap) return;
+  const rows = [...snap.players].sort((a, b) => b.kills - a.kills || b.score - a.score);
+  const won = snap.winner === myPid();
+  $('#endTitle').textContent = won ? 'VICTORY' : 'MATCH OVER';
+  $('#endSub').textContent = snap.reason === 'goal' ? 'Kill goal reached' : snap.reason === 'time' ? 'Time is up' : 'Not enough players left';
+  $('#endList').innerHTML = rows.map((p) => `<li class="${p.pid === myPid() ? 'me' : ''}">${p.pid === snap.winner ? '♛ ' : ''}${esc(p.name)} — ${p.kills} kills · ${p.score} pts</li>`).join('');
+  $('#btnRematch').textContent = isHost() ? 'REMATCH' : 'WAIT FOR HOST';
+  $('#ovEnd').hidden = false;
+  S.plug?.keepAwake({ on: false }).catch(() => {});
+}
+
+// ------------------------------------------------------------------------------ demo (screenshots only)
+function demo(kind) {
+  $('#nativeWarn').hidden = false;
+  const players = [
+    { pid: 'p1', name: 'Player_One', host: true, ready: true, conn: true, hp: 100, kills: 2, deaths: 0, score: 150, dead: false, respIn: 0, marker: true },
+    { pid: 'p2', name: 'Player_Two', host: false, ready: true, conn: true, hp: 64, kills: 3, deaths: 1, score: 210, dead: false, respIn: 0, marker: true },
+  ];
+  S.role = 'host'; S.host = { hostPid: 'p1', canStart: () => true, connectedCount: () => 2, mk: 'demo12' }; S.session = S.host;
+  S.snap = { phase: kind === 'lobby' ? 'lobby' : 'playing', seq: 1, goal: 5, maxHp: 100, endsIn: 241000, max: 4, players, winner: 'p2', reason: 'goal' };
+  S.snapAt = Date.now(); S.joinCode = 'RS1|lan|7426|192.168.1.23|47800';
+  S.mode = 'lan';
+  if (kind === 'menu') return show('menu');
+  if (kind === 'lobby') { show('lobby'); showRoom('7426'); return; }
+  if (kind === 'join') { show('lobby'); showRoom('7426'); $('#sheetJoin').hidden = false; return; }
+  S.matchActive = true; show('game'); renderHud();
+  if (kind === 'hit') { $('#hitDmg').textContent = 36; $('#ovHit').hidden = false; }
+  if (kind === 'results') showResults();
+  if (kind === 'game') { $('#dmgPop').textContent = 'Damage: 35'; $('#dmgPop').classList.add('show'); S.lock = 'p2'; settings.aim = 'lock'; renderHud(); }
+}
+
+boot();

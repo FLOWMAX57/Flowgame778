@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<title>REAL STRIKE</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<video id="cam" playsinline muted></video>
+<div id="camShade"></div>
+
+<main id="app">
+
+  <!-- ============================ MENU ============================ -->
+  <section id="s-menu" class="screen active">
+    <div class="menu-art">
+      <div class="emblem">R</div>
+      <div class="tag">SEE <i>•</i> AIM <i>•</i> <b>STRIKE</b></div>
+    </div>
+    <div class="menu-main">
+      <div class="top-icons">
+        <button class="icon-btn" data-go="settings" aria-label="Settings">⚙</button>
+        <button class="icon-btn" data-go="howto" aria-label="How to play">i</button>
+      </div>
+      <h1 class="logo"><span class="l1">REAL</span><span class="l2">STRIKE</span></h1>
+      <div class="sub"><span></span>AR MULTIPLAYER<span></span></div>
+      <button class="btn big red" id="btnPlay"><i class="tri"></i>PLAY</button>
+      <button class="btn" data-go="settings">⚙&nbsp; SETTINGS</button>
+      <button class="btn" data-go="howto">📖&nbsp; HOW TO PLAY</button>
+      <div id="nativeWarn" class="warn" hidden>Preview mode: Wi-Fi and Wi-Fi Direct only work inside the Android app.</div>
+    </div>
+  </section>
+
+  <!-- ============================ LOBBY ============================ -->
+  <section id="s-lobby" class="screen">
+    <header class="bar">
+      <div class="wifi" id="wifiDot" title="connection"><span></span><span></span><span></span></div>
+      <h2>MULTIPLAYER LOBBY</h2>
+      <button class="btn back" id="btnBack">◀ BACK</button>
+    </header>
+
+    <div class="lobby-grid">
+      <nav class="dock">
+        <button class="btn red" id="btnCreate"><b>＋</b> CREATE ROOM</button>
+        <button class="btn" id="btnJoin"><b>🔍</b> JOIN ROOM</button>
+        <div class="seg" id="modeSeg" role="group" aria-label="Connection type">
+          <button data-mode="lan" class="on" id="modeLan"><b>📶</b><span>LOCAL<br>Wi-Fi</span></button>
+          <button data-mode="p2p" id="modeP2p"><b>⇄</b><span>Wi-Fi<br>DIRECT</span></button>
+        </div>
+        <div id="modeNote" class="note"></div>
+      </nav>
+
+      <section class="panel room" id="roomPanel">
+        <div class="empty" id="roomEmpty">
+          <p>Create a room, or join a friend's room.</p>
+          <p class="dim">Both phones need to be on the same Wi-Fi, or use Wi-Fi Direct (no router needed).</p>
+        </div>
+        <div class="roomfull" id="roomFull" hidden>
+          <div class="rid-label">Room ID:</div>
+          <div class="rid"><span id="roomId">0000</span><button class="icon-btn sm" id="btnCopy" aria-label="Copy join code">⧉</button></div>
+          <div class="qr" id="qrBox"></div>
+          <div class="dim" id="qrCaption">Scan to join</div>
+          <button class="link" id="btnMarker" hidden>MY AR MARKER</button>
+        </div>
+      </section>
+
+      <section class="panel players">
+        <div class="ph">Players (<span id="pCount">0</span>/<span id="pMax">4</span>)</div>
+        <ul id="pList"></ul>
+      </section>
+    </div>
+
+    <footer class="lobby-foot">
+      <button class="btn wide" id="btnReady">✔ READY</button>
+      <button class="btn wide red" id="btnStart"><i class="tri"></i>START MATCH</button>
+    </footer>
+  </section>
+
+  <!-- ============================ GAME HUD ============================ -->
+  <section id="s-game" class="screen">
+    <div class="hud-tl">
+      <button class="icon-btn" id="btnPause" aria-label="Menu">❚❚</button>
+      <div class="hp">
+        <div class="hp-t">HP <b id="hpNum">100</b></div>
+        <div class="hp-bar"><div id="hpFill"></div></div>
+      </div>
+    </div>
+    <div class="hud-tc">
+      <div class="score"><small>SCORE</small><b id="scoreNum">0</b></div>
+      <div class="clock" id="clock">5:00</div>
+    </div>
+    <div class="hud-tr"><span class="skull">☠</span><b id="killNum">0</b><span>/<span id="goalNum">5</span></span></div>
+
+    <div class="cross" id="cross">
+      <svg viewBox="-50 -50 100 100"><circle r="22"/><circle r="3" class="dot"/>
+        <path d="M-44 -30v-14h14M30 -44h14v14M44 30v14h-14M-30 44h-14v-14"/><path d="M0 -34v-8M0 34v8M-34 0h-8M34 0h8"/></svg>
+      <div class="lockname" id="lockName"></div>
+    </div>
+    <div class="dmg" id="dmgPop"></div>
+    <div class="flash" id="muzzle"></div>
+
+    <div class="targets" id="targets"></div>
+    <div class="aimhint" id="aimHint"></div>
+
+    <button class="fire" id="btnFire" aria-label="Fire"><svg viewBox="0 0 64 64"><path d="M20 46 40 14c3-5 9-5 11-1 2 4-1 8-5 11L26 52c-3 3-8 2-10-1-1-2-1-4 4-5Z"/></svg></button>
+    <button class="reload" id="btnReload" aria-label="Reload"><svg viewBox="0 0 48 48"><path d="M38 24a14 14 0 1 1-4-10M34 6v9h-9"/></svg><span id="ammo">12</span></button>
+
+    <div class="banner" id="netBanner" hidden></div>
+
+    <div class="overlay count" id="ovCount" hidden><b id="countNum">3</b></div>
+    <div class="overlay hit" id="ovHit" hidden>
+      <div class="hit-t">⚠ <b>YOU'RE HIT!</b></div>
+      <div class="hit-d">Damage: <b id="hitDmg">0</b></div>
+    </div>
+    <div class="overlay dead" id="ovDead" hidden>
+      <div class="hit-t">⚠ <b>YOU'RE DOWN</b></div>
+      <div class="resp">Respawn in: <b id="respT">3</b>s</div>
+    </div>
+    <div class="overlay end" id="ovEnd" hidden>
+      <div class="end-card">
+        <h3 id="endTitle">MATCH OVER</h3>
+        <div class="dim" id="endSub"></div>
+        <ol id="endList"></ol>
+        <div class="end-btns">
+          <button class="btn" id="btnExit">EXIT</button>
+          <button class="btn red" id="btnRematch">REMATCH</button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay pause" id="ovPause" hidden>
+      <div class="end-card">
+        <h3>MENU</h3>
+        <div class="dim">The match keeps running for the other players.</div>
+        <div class="end-btns">
+          <button class="btn red" id="btnResume">RESUME</button>
+          <button class="btn" id="btnLeave">LEAVE MATCH</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ SETTINGS ============================ -->
+  <section id="s-settings" class="screen">
+    <header class="bar"><h2>SETTINGS</h2><button class="btn back" data-go="menu">◀ BACK</button></header>
+    <div class="form">
+      <label>Player name<input id="setName" maxlength="16" autocomplete="off"></label>
+      <div class="field">
+        <span>How do I hit a player?</span>
+        <div class="seg two" id="setAim">
+          <button data-aim="marker"><span>AR MARKER<br><small>aim at a player's marker</small></span></button>
+          <button data-aim="lock"><span>MANUAL LOCK<br><small>tap a name, then fire</small></span></button>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="setSound"> Sound effects</label>
+      <label class="check"><input type="checkbox" id="setVibrate"> Vibration on hit</label>
+      <p class="dim">The camera image stays on your phone. Only small text messages (hit, HP, ready…) are sent to the other phones.</p>
+    </div>
+  </section>
+
+  <!-- ============================ HOW TO ============================ -->
+  <section id="s-howto" class="screen">
+    <header class="bar"><h2>HOW TO PLAY</h2><button class="btn back" data-go="menu">◀ BACK</button></header>
+    <ol class="how">
+      <li><b>Connect.</b> One player taps <em>CREATE ROOM</em>. Everyone else taps <em>JOIN ROOM</em> and picks the room, types the Room ID, or scans the QR code.</li>
+      <li><b>Ready up.</b> Everybody taps READY, the host taps START MATCH.</li>
+      <li><b>See &amp; aim.</b> Your own camera shows the real world. Aim the crosshair at a friend's <em>AR marker</em> (a QR they chose to show), or lock their name with <em>Manual lock</em>.</li>
+      <li><b>Strike.</b> Press FIRE. Damage, HP and kills are virtual and only exist in the game. First to the kill goal wins.</li>
+      <li><b>Play fair.</b> Only people who joined your room can be hit. Never aim at anyone who isn't playing.</li>
+    </ol>
+  </section>
+
+</main>
+
+<!-- ============================ JOIN SHEET ============================ -->
+<div class="sheet" id="sheetJoin" hidden>
+  <div class="sheet-card">
+    <div class="sheet-h"><h3>JOIN ROOM</h3><button class="icon-btn sm" id="joinClose" aria-label="Close">✕</button></div>
+    <div class="tabs" id="joinTabs">
+      <button data-tab="near" class="on">NEARBY</button>
+      <button data-tab="id">ROOM ID</button>
+      <button data-tab="qr">SCAN QR</button>
+      <button data-tab="code">CODE</button>
+    </div>
+    <div class="tab on" id="tab-near">
+      <div class="row"><span class="dim" id="scanState">Searching…</span><button class="btn sm" id="btnRescan">REFRESH</button></div>
+      <ul id="roomList"></ul>
+    </div>
+    <div class="tab" id="tab-id">
+      <p class="dim">Type the 4-digit Room ID shown on the host's screen.</p>
+      <div class="row"><input id="joinId" inputmode="numeric" maxlength="4" placeholder="0000"><button class="btn red sm" id="btnJoinId">JOIN</button></div>
+      <p class="dim" id="idNote"></p>
+    </div>
+    <div class="tab" id="tab-qr">
+      <div class="scanbox"><div class="scanframe"></div><span class="dim" id="qrState">Point at the host's QR code</span></div>
+    </div>
+    <div class="tab" id="tab-code">
+      <p class="dim">Paste the join code the host copied (⧉ button).</p>
+      <div class="row"><input id="joinCode" placeholder="RS1|lan|…"><button class="btn red sm" id="btnJoinCode">JOIN</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ MARKER SHEET ============================ -->
+<div class="sheet" id="sheetMarker" hidden>
+  <div class="sheet-card">
+    <div class="sheet-h"><h3>MY AR MARKER</h3><button class="icon-btn sm" id="markerClose" aria-label="Close">✕</button></div>
+    <div class="marker-body">
+      <div class="qr big" id="markerQr"></div>
+      <div>
+        <p class="dim">Show this on a second screen, or print it and wear it. Other players in this room hit you only when they aim at it.</p>
+        <label class="check"><input type="checkbox" id="consentMarker"> I agree that players in this room may identify me with this marker</label>
+        <p class="dim">It only works in this room, and you can switch it off at any time.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+<div id="rotate"><div>⟳</div><p>Rotate your phone to landscape</p></div>
+
+<script src="vendor/jsQR.js" onerror="void 0"></script>
+<script src="vendor/qrcode.js" onerror="void 0"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
