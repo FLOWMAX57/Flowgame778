@@ -386,14 +386,17 @@ async function startQrScan() {
   if (!globalThis.jsQR) { hint.textContent = 'QR scanner not bundled in this build. Use NEARBY or CODE.'; return; }
   try { await startCamera(); } catch { hint.textContent = 'Camera permission is needed to scan.'; return; }
   hint.textContent = "Point at the host's QR code";
+  const sv = $('#scanCam');
+  if (sv && S.cam.stream) { sv.srcObject = S.cam.stream; sv.muted = true; sv.play().catch(() => {}); }
   S.qrTimer = setInterval(() => {
-    const txt = S.cam.decodeFrame(480);
+    const txt = S.cam.decodeFrame(640);
     const t = txt && parseJoinCode(txt);
     if (t) { stopQrScan(); beep('ok'); joinByCode(txt); }
   }, 160);
 }
 function stopQrScan() {
   clearInterval(S.qrTimer); S.qrTimer = null;
+  const sv = $('#scanCam'); if (sv) sv.srcObject = null;
   if (!S.matchActive && !S.role) stopCamera();
 }
 

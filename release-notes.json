@@ -1,4 +1,12 @@
 {
-  "ar": ["تحديث داخلي مباشر: ينزّل ويثبّت النسخة الجديدة من داخل اللعبة", "إصلاح اكتشاف إضافة الاتصال داخل التطبيق", "إصلاح خطأ busy عند إنشاء غرفة Wi-Fi Direct"],
-  "en": ["Direct in-app update: download and install the new version from inside the game", "Fixed native plugin detection inside the app", "Fixed 'busy' error when creating a Wi-Fi Direct room"]
+  "ar": [
+    "إصلاح: كاميرا مسح QR تظهر الآن وتعمل",
+    "إصلاح: ملف التحديث الداخلي كان غير موقّع (مشكلة تحليل الحزمة)",
+    "ترتيب شاشة القائمة لكل الهواتف"
+  ],
+  "en": [
+    "Fix: QR scanner camera preview now shows",
+    "Fix: in-app update APK was unsigned (package parse error)",
+    "Menu layout fits every phone"
+  ]
 }
