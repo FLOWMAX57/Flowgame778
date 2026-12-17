@@ -183,3 +183,21 @@ html[lang=ar] .btn{font-size:.95rem}
 .apk-bar{flex:1;height:.6rem;background:#16203a;border-radius:1rem;overflow:hidden}
 .apk-bar i{display:block;height:100%;width:0;background:#35d46b;transition:width .2s}
 #sheetApk .upd-btns{margin-top:.6rem}
+
+/* ---- menu fits any landscape phone (v2): one-line logo, compact rows, nothing overlaps ---- */
+#s-menu.active{height:100%;min-height:0}
+.menu-main{position:static;min-height:0;overflow-y:auto;scrollbar-width:none;gap:.5rem;padding-block:.5rem;padding-top:3.4rem;max-width:min(26rem,52vw)}
+.menu-main::-webkit-scrollbar{display:none}
+#s-menu .top-icons{position:absolute;top:calc(var(--sat) + .5rem);inset-inline-end:auto;right:auto;left:.75rem;display:flex;gap:.5rem}
+html[dir=rtl] #s-menu .top-icons{left:auto;right:.75rem}
+#s-menu .logo{display:flex;align-items:baseline;gap:.35em;flex-wrap:nowrap;white-space:nowrap;font-size:2.4rem;line-height:1}
+#s-menu .logo .l1,#s-menu .logo .l2{display:inline}
+#s-menu .logo .l2{font-size:2.9rem}
+.menu-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.menu-row .btn{padding:0 .5rem;font-size:.85rem;min-height:2.4rem;white-space:nowrap}
+.menu-main .btn.big{min-height:3rem;font-size:1.4rem}
+.menu-art #updBanner{position:absolute;bottom:calc(var(--sab) + 3.2rem);left:.75rem;right:.75rem;margin:0;max-width:none;z-index:2;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;background:rgba(6,12,24,.92)}
+.menu-art #updBanner[hidden]{display:none}
+.emblem{font-size:min(9.4rem,42vh)}
+.tag{font-size:min(1.4rem,5.5vh)}
+@media (max-height:340px){.menu-main{padding-top:2.9rem;gap:.35rem}#s-menu .logo{font-size:2rem}#s-menu .logo .l2{font-size:2.4rem}.sub{margin-bottom:.2rem}}
