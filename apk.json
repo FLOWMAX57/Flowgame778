@@ -1,0 +1,19 @@
+{
+  "versionCode": 8,
+  "versionName": "1.0.8",
+  "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/latest/realstrike.apk",
+  "sha256": "18136d800e2358d32063e4d1f0e3039a9118f90b104cd71c44dc3d675c4a6172",
+  "size": 3235528,
+  "notes": {
+    "ar": [
+      "تحديث داخلي مباشر: ينزّل ويثبّت النسخة الجديدة من داخل اللعبة",
+      "إصلاح اكتشاف إضافة الاتصال داخل التطبيق",
+      "إصلاح خطأ busy عند إنشاء غرفة Wi-Fi Direct"
+    ],
+    "en": [
+      "Direct in-app update: download and install the new version from inside the game",
+      "Fixed native plugin detection inside the app",
+      "Fixed 'busy' error when creating a Wi-Fi Direct room"
+    ]
+  }
+}
