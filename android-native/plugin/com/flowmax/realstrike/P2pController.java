@@ -125,13 +125,25 @@ final class P2pController {
     void createGroup(final String roomId, final String roomName, final int tcpPort, final Result<GroupInfo> cb) {
         if (!init()) { cb.fail("p2p-unavailable"); return; }
         // Remove a leftover group first so the new name/passphrase really apply.
-        mgr.removeGroup(channel, new Noop() {
+        // The framework often answers BUSY while discovery / an old group is still winding down:
+        // stop those and retry a few times before giving up.
+        mgr.stopPeerDiscovery(channel, new Noop() {
             @Override
-            void done() { doCreate(roomId, roomName, tcpPort, cb); }
+            void done() {
+                mgr.cancelConnect(channel, new Noop() {
+                    @Override
+                    void done() {
+                        mgr.removeGroup(channel, new Noop() {
+                            @Override
+                            void done() { main.postDelayed(() -> doCreate(roomId, roomName, tcpPort, cb, 0), 600); }
+                        });
+                    }
+                });
+            }
         });
     }
 
-    private void doCreate(final String roomId, final String roomName, final int tcpPort, final Result<GroupInfo> cb) {
+    private void doCreate(final String roomId, final String roomName, final int tcpPort, final Result<GroupInfo> cb, final int attempt) {
         final String ssid = "DIRECT-RS-" + roomId;
         final String pass = randomPass(10);
         WifiP2pManager.ActionListener l = new WifiP2pManager.ActionListener() {
@@ -139,7 +151,16 @@ final class P2pController {
             public void onSuccess() { waitForGroup(ssid, pass, roomId, roomName, tcpPort, cb, 0); }
 
             @Override
-            public void onFailure(int reason) { cb.fail("createGroup:" + reasonName(reason)); }
+            public void onFailure(int reason) {
+                if (reason == WifiP2pManager.BUSY && attempt < 4) {
+                    mgr.removeGroup(channel, new Noop() {
+                        @Override
+                        void done() { main.postDelayed(() -> doCreate(roomId, roomName, tcpPort, cb, attempt + 1), 1000); }
+                    });
+                    return;
+                }
+                cb.fail("createGroup:" + reasonName(reason));
+            }
         };
         if (Build.VERSION.SDK_INT >= 29) {
             WifiP2pConfig cfg = new WifiP2pConfig.Builder()
