@@ -1,19 +1,19 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.11",
+  "versionCode": 12,
+  "versionName": "1.0.12",
   "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/latest/realstrike.apk",
-  "sha256": "b4a5f54dd54bf0b185c2c5d3ca1677cc463880be8060b2c9dd79ecce4c7a2677",
-  "size": 3282524,
+  "sha256": "68c2b98dd66830f352996e110e86fc25510e8d692c99be6b72742a8fd87f33d2",
+  "size": 3282659,
   "notes": {
     "ar": [
-      "تحديث داخلي مباشر: ينزّل ويثبّت النسخة الجديدة من داخل اللعبة",
-      "إصلاح اكتشاف إضافة الاتصال داخل التطبيق",
-      "إصلاح خطأ busy عند إنشاء غرفة Wi-Fi Direct"
+      "إصلاح: كاميرا مسح QR تظهر الآن وتعمل",
+      "إصلاح: ملف التحديث الداخلي كان غير موقّع (مشكلة تحليل الحزمة)",
+      "ترتيب شاشة القائمة لكل الهواتف"
     ],
     "en": [
-      "Direct in-app update: download and install the new version from inside the game",
-      "Fixed native plugin detection inside the app",
-      "Fixed 'busy' error when creating a Wi-Fi Direct room"
+      "Fix: QR scanner camera preview now shows",
+      "Fix: in-app update APK was unsigned (package parse error)",
+      "Menu layout fits every phone"
     ]
   }
 }
