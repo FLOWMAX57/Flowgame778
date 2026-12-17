@@ -1,5 +1,5 @@
 import { HostSession, ClientSession, DEFAULTS } from './room.js';
-import { isNative, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
+import { isNative, nativeSignals, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
 import { Camera, markerPayload, parseMarker, qrSvg } from './ar.js';
 import { T, startI18n, setLang, lang, HOW } from './i18n.js';
 import { checkUpdate, applyUpdate, currentVersion, registerSw, swSend } from './updater.js';
@@ -13,6 +13,8 @@ const DEMO = params.get('demo'); // UI preview for desktop screenshots only, no 
 const defaults = { lang: 'ar', name: 'Player_' + Math.floor(100 + Math.random() * 900), aim: 'marker', sound: true, vibrate: true };
 const settings = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('rs.settings') || '{}') }; } catch { return { ...defaults }; } })();
 const saveSettings = () => { try { localStorage.setItem('rs.settings', JSON.stringify(settings)); } catch { /* ignore */ } };
+
+function diag() { const g = nativeSignals(); return ' [cap:' + (g.cap ? 1 : 0) + ' plat:' + g.platform + ' br:' + (g.bridge ? 1 : 0) + ']'; }
 
 const S = {
   plug: null, caps: null, mode: 'lan',
@@ -183,7 +185,7 @@ async function ensureP2pPermission() {
 function newHostNet() { return hostNetFor(S.plug); }
 
 async function createRoom() {
-  if (!S.plug) return toast('Open the Android app to create a room');
+  if (!S.plug) return toast('Open the Android app to create a room' + diag());
   if (S.role) leaveRoom();
   if (S.mode === 'lan' && S.caps?.wifiEnabled === false) return toast('Turn Wi-Fi on first');
   if (!(await ensureP2pPermission())) return;
@@ -245,7 +247,7 @@ function leaveRoom() {
 
 // ------------------------------------------------------------------------------ joining
 function openJoin() {
-  if (!S.plug) return toast('Open the Android app to join a room');
+  if (!S.plug) return toast('Open the Android app to join a room' + diag());
   if (S.role) return toast('You are already in a room');
   $('#sheetJoin').hidden = false;
   joinTab('near');

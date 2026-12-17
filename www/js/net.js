@@ -32,13 +32,30 @@ export function randomRoomId() {
 }
 
 // ---- native plugin -------------------------------------------------------------------------------
+export function nativeSignals() {
+  const C = globalThis.Capacitor;
+  let plat = '';
+  try { plat = C && C.getPlatform ? C.getPlatform() : ''; } catch { /* ignore */ }
+  return {
+    cap: !!C,
+    platform: plat || '-',
+    bridge: !!globalThis.androidBridge,
+    plugins: !!(C && C.Plugins && C.Plugins.RealStrikeNet),
+  };
+}
+
 export function isNative() {
-  return !!(globalThis.Capacitor && globalThis.Capacitor.isNativePlatform && globalThis.Capacitor.isNativePlatform());
+  const C = globalThis.Capacitor;
+  try { if (C && C.isNativePlatform && C.isNativePlatform()) return true; } catch { /* ignore */ }
+  const s = nativeSignals();
+  return !!(C && (s.platform === 'android' || s.bridge || s.plugins));
 }
 
 export function getPlugin() {
   if (!isNative()) return null;
-  return globalThis.Capacitor.registerPlugin('RealStrikeNet');
+  const C = globalThis.Capacitor;
+  if (C.Plugins && C.Plugins.RealStrikeNet) return C.Plugins.RealStrikeNet;
+  return C.registerPlugin('RealStrikeNet');
 }
 
 /** net object for HostSession */
