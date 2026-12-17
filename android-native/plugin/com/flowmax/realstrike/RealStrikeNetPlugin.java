@@ -2,6 +2,17 @@ package com.flowmax.realstrike;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
@@ -428,6 +439,124 @@ public class RealStrikeNetPlugin extends Plugin {
             cm.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), netCallback);
         } catch (RuntimeException e) {
             netCallback = null;
+        }
+    }
+
+
+    // ------------------------------------------------------------------------- in-app APK update
+
+    @PluginMethod
+    public void appInfo(PluginCall call) {
+        try {
+            Context c = getContext();
+            PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            JSObject o = new JSObject();
+            o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+            o.put("versionName", pi.versionName);
+            o.put("canInstall", Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls());
+            deleteDir(new File(c.getCacheDir(), "updates")); // leftover from a finished update
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("appinfo:" + e.getMessage());
+        }
+    }
+
+    private static void deleteDir(File d) {
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) f.delete();
+    }
+
+    private static boolean allowedHost(String host) {
+        return host != null && (host.equals("github.com") || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com"));
+    }
+
+    /** Downloads the APK into the app cache with "dlProgress" events {done,total}; verifies SHA-256 when given. */
+    @PluginMethod
+    public void downloadApk(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final String want = call.getString("sha256", "").toLowerCase();
+        new Thread(() -> {
+            File dir = new File(getContext().getCacheDir(), "updates");
+            File part = new File(dir, "update.apk.part");
+            File done = new File(dir, "update.apk");
+            try {
+                dir.mkdirs();
+                deleteDir(dir);
+                String cur = url;
+                HttpURLConnection con = null;
+                for (int hop = 0; hop < 6; hop++) {
+                    URL u = new URL(cur);
+                    if (!"https".equals(u.getProtocol()) || !allowedHost(u.getHost())) throw new Exception("blocked-host");
+                    con = (HttpURLConnection) u.openConnection();
+                    con.setInstanceFollowRedirects(false);
+                    con.setConnectTimeout(15000);
+                    con.setReadTimeout(20000);
+                    int code = con.getResponseCode();
+                    if (code >= 300 && code < 400) { cur = new URL(u, con.getHeaderField("Location")).toString(); con.disconnect(); con = null; continue; }
+                    if (code != 200) throw new Exception("http-" + code);
+                    break;
+                }
+                if (con == null) throw new Exception("redirects");
+                long total = con.getContentLengthLong();
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long got = 0, lastEmit = 0;
+                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
+                    byte[] buf = new byte[32 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                        got += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmit > 250) {
+                            lastEmit = now;
+                            JSObject p = new JSObject();
+                            p.put("done", got);
+                            p.put("total", total);
+                            notifyListeners("dlProgress", p);
+                        }
+                    }
+                }
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                if (!want.isEmpty() && !want.equals(hex.toString())) { part.delete(); throw new Exception("sha-mismatch"); }
+                if (!part.renameTo(done)) throw new Exception("rename");
+                JSObject o = new JSObject();
+                o.put("size", done.length());
+                o.put("sha256", hex.toString());
+                call.resolve(o);
+            } catch (Exception e) {
+                part.delete();
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        }, "rs-download").start();
+    }
+
+    /** Opens Android's installer for the downloaded APK (asks for "install unknown apps" first if needed). */
+    @PluginMethod
+    public void installApk(PluginCall call) {
+        Context c = getContext();
+        File f = new File(new File(c.getCacheDir(), "updates"), "update.apk");
+        if (!f.exists()) { call.reject("no-file"); return; }
+        JSObject o = new JSObject();
+        if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+            Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+            s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(s);
+            o.put("needsPermission", true);
+            call.resolve(o);
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".updateprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            o.put("started", true);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("install:" + e.getMessage());
         }
     }
 
