@@ -1,19 +1,19 @@
 {
-  "versionCode": 14,
-  "versionName": "1.0.14",
-  "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/v14/realstrike-14.apk",
-  "sha256": "94a227ed8387f3425813fe9307424ad47a18313a21dd97caffefbf9c08639594",
-  "size": 3284851,
+  "versionCode": 15,
+  "versionName": "1.0.15",
+  "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/v15/realstrike-15.apk",
+  "sha256": "e18b0ef59de39b6a71beca784b04896e07f83d859e1f6f028295478cba5e5f67",
+  "size": 3286266,
   "notes": {
     "ar": [
-      "تنزيل التحديث يكمل من حيث توقف إذا انقطعت الشبكة، ولا يبدأ من الصفر",
-      "إصلاح مشكلة تثبيت التحديث من داخل اللعبة",
-      "لن تظهر لك التحديثات إلا عند صدور إصدار مهم، و«لاحقاً» تخفي التنبيه 24 ساعة"
+      "تثبيت التحديث عبر مثبّت أندرويد الرسمي (PackageInstaller) لإصلاح خطأ «مشكلة أثناء تحليل الحزمة»",
+      "إظهار سبب فشل التثبيت الحقيقي، مع زر «تنزيل عبر المتصفح» كبديل",
+      "التنزيل يكمل من حيث توقف إذا انقطعت الشبكة"
     ],
     "en": [
-      "Update download resumes where it stopped after a network cut",
-      "Fix: installing the update from inside the game",
-      "Updates are only offered for real releases; LATER hides the prompt for 24h"
+      "Install the update through Android's official PackageInstaller (fixes 'problem parsing the package')",
+      "Shows the real reason if the install fails, with a DOWNLOAD VIA BROWSER fallback",
+      "Download resumes where it stopped after a network cut"
     ]
   }
 }
