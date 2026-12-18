@@ -105,7 +105,7 @@ export class HostSession extends Emitter {
   startMatch() {
     if (!this.canStart()) return false;
     this.phase = 'countdown';
-    this._broadcast({ t: 'ev', k: 'countdown', in: this.cfg.countdownMs });
+    this._event({ k: 'countdown', in: this.cfg.countdownMs }); // via _event so the HOST's own screen also enters the match
     this._pushSnap();
     this._timer(this.cfg.countdownMs, () => this._go());
     return true;

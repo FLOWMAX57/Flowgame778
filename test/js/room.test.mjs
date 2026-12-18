@@ -124,12 +124,15 @@ test('no hello within timeout -> kicked', async () => {
 test('match start: countdown then playing with fresh stats; clients see both', async () => {
   const t = setup();
   const evs = [];
+  const hostEvs = [];
+  t.host.on('event', (e) => hostEvs.push(e.k));
   t.cs[0].sess.on('event', (e) => evs.push(e.k));
   await joinAll(t);
   t.cs.forEach((c) => c.sess.setReady(true));
   await tick();
   assert.ok(t.host.startMatch());
   await tick();
+  assert.ok(hostEvs.includes('countdown'), 'the host itself must get the countdown event (it enters the match screen from it)');
   assert.equal(t.cs[0].sess.phase, 'countdown');
   assert.ok(evs.includes('countdown'));
   t.clock.advance(DEFAULTS.countdownMs);

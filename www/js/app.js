@@ -92,6 +92,7 @@ async function boot() {
   $('#btnStart').addEventListener('click', startMatch);
   $('#btnCopy').addEventListener('click', copyCode);
   $('#btnMarker').addEventListener('click', openMarker);
+  $('#btnMarkerHud').addEventListener('click', openMarker);
 
   // join sheet
   $('#joinClose').addEventListener('click', closeJoin);
@@ -560,6 +561,7 @@ function enterMatchUi(ms) {
   show('game');
   S.plug?.keepAwake({ on: true }).catch(() => {});
   startCamera().catch(() => toast('Camera unavailable. Use Manual lock.', 4000));
+  startAutoLock();
   $('#ovCount').hidden = false;
   let n = Math.ceil(ms / 1000);
   const step = () => { $('#countNum').textContent = n; beep('tick'); if (--n >= 0 && !$('#ovCount').hidden) setTimeout(step, 1000); };
@@ -567,7 +569,31 @@ function enterMatchUi(ms) {
   renderHud();
 }
 
+// Auto-lock (marker mode): a few times a second the centre of the camera view is checked for a REAL STRIKE marker.
+// Only a marker that a player of THIS room chose to show (consent) can lock; nothing is recognised by face or body.
+function startAutoLock() {
+  stopAutoLock();
+  S.autoLock = null;
+  S.autoT = setInterval(() => {
+    const snap = S.snap, me = meInfo();
+    if (!S.matchActive || document.hidden || !snap || snap.phase !== 'playing' || !me || me.dead || S.reloading) return;
+    if (settings.aim !== 'marker' || !S.camOn) return;
+    const mk = parseMarker(S.cam.decodeCentre(0.6, 256));
+    const ok = mk && mk.mk === S.session.mk && mk.pid !== me.pid && snap.players.some((p) => p.pid === mk.pid && p.marker && p.conn);
+    if (ok) { if (!S.autoLock || S.autoLock.pid !== mk.pid) beep('tick'); S.autoLock = { pid: mk.pid, t: Date.now() }; }
+    else if (S.autoLock && Date.now() - S.autoLock.t > 700) S.autoLock = null;
+    showAutoLock();
+  }, 330);
+}
+function stopAutoLock() { clearInterval(S.autoT); S.autoT = null; S.autoLock = null; }
+function showAutoLock() {
+  const a = settings.aim === 'marker' ? S.autoLock : null;
+  $('#cross').classList.toggle('locked', !!a || (settings.aim !== 'marker' && !!S.lock));
+  if (settings.aim === 'marker') $('#lockName').textContent = a ? nameOf(a.pid) : '';
+}
+
 function endMatchUi() {
+  stopAutoLock();
   S.matchActive = false;
   S.plug?.keepAwake({ on: false }).catch(() => {});
   ['ovHit', 'ovDead', 'ovEnd', 'ovCount'].forEach((i) => { $('#' + i).hidden = true; });
@@ -598,11 +624,10 @@ function renderHud() {
     });
     box.appendChild(c);
   }
-  const lockedName = S.lock ? nameOf(S.lock) : '';
-  $('#lockName').textContent = lockedName;
-  $('#cross').classList.toggle('locked', !!S.lock);
+  if (settings.aim === 'marker') showAutoLock();
+  else { $('#lockName').textContent = S.lock ? nameOf(S.lock) : ''; $('#cross').classList.toggle('locked', !!S.lock); }
   $('#aimHint').textContent = settings.aim === 'marker'
-    ? (globalThis.jsQR ? 'Aim at a player’s AR marker and press FIRE' : 'Marker scanner missing in this build: switch to Manual lock')
+    ? (globalThis.jsQR ? 'Aim at a player’s AR marker: it locks automatically, then press FIRE' : 'Marker scanner missing in this build: switch to Manual lock')
     : (S.lock ? '' : 'Tap a player’s name to lock, then FIRE');
 }
 
@@ -640,7 +665,8 @@ function onFire() {
   let target = null, via = 'lock';
   if (settings.aim === 'marker') {
     // One decode, only now: the marker must be under the crosshair, belong to this room and be a player who opted in.
-    const mk = parseMarker(S.camOn ? S.cam.decodeCentre() : null);
+    const fresh = S.autoLock && Date.now() - S.autoLock.t < 900 ? S.autoLock : null;
+    const mk = fresh ? { mk: S.session.mk, pid: fresh.pid } : parseMarker(S.camOn ? S.cam.decodeCentre() : null);
     if (mk && mk.mk === S.session.mk && mk.pid !== me.pid && snap.players.some((p) => p.pid === mk.pid)) { target = mk.pid; via = 'marker'; }
     else toast('No marker in the crosshair', 900);
   } else {

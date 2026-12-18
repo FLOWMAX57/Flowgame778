@@ -1,15 +1,15 @@
 {
-  "v": 4,
+  "v": 5,
   "native": 1,
   "files": {
-    "css/style.css": "711cc90839dcea2ffb00a57a62614545931f1b1039a3c6d7e388737092f8c5b7",
-    "index.html": "471cbd75a3a9d9c438ed2545dd100a87dd07a3bf0e82af481d69c52f5428c7c8",
-    "js/app.js": "aafb4c796c539e76bc0e1b2603b0617460f55c36eb6b0849eefac9f98f982917",
+    "css/style.css": "10f21f6e4f5f050f73cf04ca58cf62e5284d20011cf5b9c1ab1096fa4b6082c5",
+    "index.html": "9916dbc61b3d86c69f266f4f87c03b0bbd4803a44a93f6af11549c3b56c2c698",
+    "js/app.js": "d39f548bcc35bdc9d7a84006326b534a487dcccb6dcf591d87cc8499d00deda2",
     "js/ar.js": "9c6a202c52297f9d9c7e7f126b428147b4e32b3eadc2b9a566fd8d767c72554c",
-    "js/i18n.js": "da6c8313eae90d800926790d3073ca40cbbdad8350fb90179be1bf20509ddae8",
+    "js/i18n.js": "30e1229f3d104266f3c92485f114e1ef894457f63c47246dfeb99706341503f0",
     "js/net.js": "66345aaab38aecbbb9a7a014ffe5fa54b90c30a7671e753d94cdeb9d52e5c0e4",
-    "js/room.js": "8c2d7dbd344ea0bbdd6436e4e855701d51eb4d9f5b017072e5fe72914efdfa06",
+    "js/room.js": "c48899d6e7ef16b4d9c21fbb977db8e3c766ad2a3396891176a70b2ab1516ca8",
     "js/updater.js": "5f8ab711adceb3c407af906a1a40f60aaff8f78acef49690cbe64ce52c756624",
-    "version.json": "56c87c2b48e669ab11f55ad52b0ceb63ac33fa3fe62724ef3eed0fc7d6ad8852"
+    "version.json": "d2ebfe5e44ff421c1dc96faadc411aff9d74050e80a43fe12d96be12657957b9"
   }
 }

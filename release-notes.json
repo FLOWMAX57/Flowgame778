@@ -1,12 +1,12 @@
 {
   "ar": [
-    "إصلاح: كاميرا مسح QR تظهر الآن وتعمل",
-    "إصلاح: ملف التحديث الداخلي كان غير موقّع (مشكلة تحليل الحزمة)",
-    "ترتيب شاشة القائمة لكل الهواتف"
+    "إصلاح: صاحب الغرفة لا يدخل المباراة عند الضغط على ابدأ المباراة",
+    "قفل تلقائي على اللاعب عند توجيه الكاميرا لعلامة AR الخاصة به (بموافقته)",
+    "زر علامتي داخل المباراة لعرض علامتك للخصم"
   ],
   "en": [
-    "Fix: QR scanner camera preview now shows",
-    "Fix: in-app update APK was unsigned (package parse error)",
-    "Menu layout fits every phone"
+    "Fix: host did not enter the match when pressing Start",
+    "Automatic lock when the crosshair is on a player's AR marker (with consent)",
+    "MY MARKER button during the match"
   ]
 }

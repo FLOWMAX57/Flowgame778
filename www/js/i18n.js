@@ -3,6 +3,7 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'MY MARKER': 'علامتي',
   'NEW UPDATE': 'تحديث جديد', "What's new": 'الجديد في هذا الإصدار', 'DOWNLOAD & INSTALL': 'تنزيل وتثبيت', 'LATER': 'لاحقاً',
   'Downloading…': 'جارٍ التنزيل…', 'Verifying…': 'جارٍ التحقق من الملف…', 'Download failed. Check your internet and try again.': 'فشل التنزيل. تأكد من الإنترنت وحاول مرة أخرى.',
   'Allow "install unknown apps" for REAL STRIKE, come back and press CONTINUE.': 'فعّل "السماح بتثبيت التطبيقات" لـ REAL STRIKE، ثم ارجع واضغط متابعة.',
