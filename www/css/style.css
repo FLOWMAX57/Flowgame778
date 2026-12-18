@@ -208,3 +208,9 @@ html[dir=rtl] #s-menu .top-icons{left:auto;right:.75rem}
 .scanframe{height:78%;width:auto}
 
 .markhud{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sab) + .6rem);padding:.35rem .9rem;border-radius:2rem;border:1px solid #3a4a7a;background:rgba(8,14,28,.75);color:#cfe0ff;font-weight:700;font-size:.8rem;z-index:6}
+
+.colorrow{display:flex;gap:.8rem;align-items:center;margin:.5rem 0}
+.swatch{width:3.6rem;height:3.6rem;border-radius:.6rem;border:2px solid #fff3;flex:none}
+#colorFull{position:fixed;inset:0;z-index:60;display:grid;place-items:end center;padding-bottom:1rem}
+#colorFull[hidden]{display:none}
+#colorFull span{color:#000;background:#fffb;padding:.2rem .8rem;border-radius:1rem;font-size:.8rem}

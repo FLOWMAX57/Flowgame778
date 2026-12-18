@@ -1,6 +1,6 @@
 import { HostSession, ClientSession, DEFAULTS } from './room.js';
 import { isNative, nativeSignals, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
-import { Camera, markerPayload, parseMarker, qrSvg } from './ar.js';
+import { Camera, markerPayload, parseMarker, qrSvg, PLAYER_COLORS, colorIndexOfPid } from './ar.js';
 import { T, startI18n, setLang, lang, HOW } from './i18n.js';
 import { checkUpdate, applyUpdate, currentVersion, registerSw, swSend } from './updater.js';
 
@@ -94,6 +94,8 @@ async function boot() {
   $('#btnCopy').addEventListener('click', copyCode);
   $('#btnMarker').addEventListener('click', openMarker);
   $('#btnMarkerHud').addEventListener('click', openMarker);
+  $('#btnShowColor').addEventListener('click', () => { const col = PLAYER_COLORS[colorIndexOfPid(myPid())]; $('#colorFull').style.background = col.css; $('#colorFull').hidden = false; $('#sheetMarker').hidden = true; });
+  $('#colorFull').addEventListener('click', () => { $('#colorFull').hidden = true; });
 
   // join sheet
   $('#joinClose').addEventListener('click', closeJoin);
@@ -469,6 +471,8 @@ function openMarker() {
   if (!s || !pid) return;
   const mk = isHost() ? s.mk : s.mk;
   $('#markerQr').innerHTML = qrSvg(markerPayload(mk, pid), 1) || '<div class="dim" style="color:#333">QR library missing</div>';
+  const col = PLAYER_COLORS[colorIndexOfPid(pid)];
+  $('#myColor').style.background = col.css; $('#myColorName').textContent = col.name;
   $('#consentMarker').checked = !!meInfo()?.marker;
   $('#sheetMarker').hidden = false;
 }
@@ -606,12 +610,22 @@ function startAutoLock() {
     const snap = S.snap, me = meInfo();
     if (!S.matchActive || document.hidden || !snap || snap.phase !== 'playing' || !me || me.dead || S.reloading) return;
     if (settings.aim !== 'marker' || !S.camOn) return;
-    const mk = parseMarker(S.cam.decodeCentre(0.6, 256));
-    const ok = mk && mk.mk === S.session.mk && mk.pid !== me.pid && snap.players.some((p) => p.pid === mk.pid && p.marker && p.conn);
-    if (ok) { if (!S.autoLock || S.autoLock.pid !== mk.pid) beep('tick'); S.autoLock = { pid: mk.pid, t: Date.now() }; }
+    const t = aimTarget(snap, me);
+    const ok = t && snap.players.some((p) => p.pid === t.pid && p.marker && p.conn); // only players who agreed can be locked
+    if (ok) { if (!S.autoLock || S.autoLock.pid !== t.pid) beep('tick'); S.autoLock = { pid: t.pid, t: Date.now() }; }
     else if (S.autoLock && Date.now() - S.autoLock.t > 700) S.autoLock = null;
     showAutoLock();
   }, 330);
+}
+// What is under the crosshair: a player's QR marker, or a large patch of a player's colour (nothing is recognised by face or body).
+function aimTarget(snap, me) {
+  if (!S.camOn) return null;
+  const mk = parseMarker(S.cam.decodeCentre(0.6, 256));
+  if (mk && mk.mk === S.session.mk && mk.pid !== me.pid) return snap.players.some((p) => p.pid === mk.pid) ? { pid: mk.pid, how: 'qr' } : null;
+  const c = S.cam.centreColor();
+  if (!c) return null;
+  const same = snap.players.filter((p) => p.pid !== me.pid && p.conn && colorIndexOfPid(p.pid) === c.idx);
+  return same.length === 1 ? { pid: same[0].pid, how: 'color' } : null;
 }
 function stopAutoLock() { clearInterval(S.autoT); S.autoT = null; S.autoLock = null; }
 function showAutoLock() {
@@ -655,7 +669,7 @@ function renderHud() {
   if (settings.aim === 'marker') showAutoLock();
   else { $('#lockName').textContent = S.lock ? nameOf(S.lock) : ''; $('#cross').classList.toggle('locked', !!S.lock); }
   $('#aimHint').textContent = settings.aim === 'marker'
-    ? (globalThis.jsQR ? 'Aim at a player’s AR marker: it locks automatically, then press FIRE' : 'Marker scanner missing in this build: switch to Manual lock')
+    ? (globalThis.jsQR ? 'Aim at a player’s marker or colour: it locks automatically, then press FIRE' : 'Marker scanner missing in this build: switch to Manual lock')
     : (S.lock ? '' : 'Tap a player’s name to lock, then FIRE');
 }
 
@@ -694,8 +708,8 @@ function onFire() {
   if (settings.aim === 'marker') {
     // One decode, only now: the marker must be under the crosshair, belong to this room and be a player who opted in.
     const fresh = S.autoLock && Date.now() - S.autoLock.t < 900 ? S.autoLock : null;
-    const mk = fresh ? { mk: S.session.mk, pid: fresh.pid } : parseMarker(S.camOn ? S.cam.decodeCentre() : null);
-    if (mk && mk.mk === S.session.mk && mk.pid !== me.pid && snap.players.some((p) => p.pid === mk.pid)) { target = mk.pid; via = 'marker'; }
+    const t = fresh ? { pid: fresh.pid } : aimTarget(snap, me);
+    if (t) { target = t.pid; via = 'marker'; }
     else toast('No marker in the crosshair', 900);
   } else {
     target = S.lock;

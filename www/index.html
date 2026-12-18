@@ -158,7 +158,7 @@
       <div class="field">
         <span>How do I hit a player?</span>
         <div class="seg two" id="setAim">
-          <button data-aim="marker"><span>AR MARKER<br><small>aim at a player's marker</small></span></button>
+          <button data-aim="marker"><span>AR MARKER<br><small>aim at a player's QR or colour</small></span></button>
           <button data-aim="lock"><span>MANUAL LOCK<br><small>tap a name, then fire</small></span></button>
         </div>
       </div>
@@ -236,12 +236,14 @@
       <div>
         <p class="dim">Show this on a second screen, or print it and wear it. Other players in this room hit you only when they aim at it.</p>
         <label class="check"><input type="checkbox" id="consentMarker"> I agree that players in this room may identify me with this marker</label>
+        <div class="colorrow"><div class="swatch" id="myColor"></div><div><b>Your colour: <span id="myColorName"></span></b><p class="dim">Show it on your screen, or wear something this colour. Players aim at it and it locks.</p><button class="btn sm" id="btnShowColor">SHOW MY COLOUR FULL SCREEN</button></div></div>
         <p class="dim">It only works in this room, and you can switch it off at any time.</p>
       </div>
     </div>
   </div>
 </div>
 
+<div id="colorFull" hidden><span>Tap to close</span></div>
 <div id="toast" hidden></div>
 <div id="rotate"><div>⟳</div><p>Rotate your phone to landscape</p></div>
 

@@ -14,6 +14,44 @@ export function parseMarker(text) {
   return { mk: f[1], pid: f[2] };
 }
 
+// ---- player colours: a second, consent-based way to tell players apart (no faces, no recognition of people) ----
+// Each player in a room gets one strong colour. A player may show it (a full-screen colour on a phone, or something
+// they wear). The crosshair only reacts to a large patch of exactly that colour.
+export const PLAYER_COLORS = [
+  { name: 'Red', hue: 0, css: '#ff0000' },
+  { name: 'Yellow', hue: 50, css: '#ffd400' },
+  { name: 'Green', hue: 120, css: '#00e000' },
+  { name: 'Blue', hue: 222, css: '#0050ff' },
+  { name: 'Magenta', hue: 300, css: '#e000e0' },
+];
+export const colorIndexOfPid = (pid) => { const n = parseInt(String(pid).replace(/\D/g, ''), 10); return Number.isFinite(n) && n > 0 ? (n - 1) % PLAYER_COLORS.length : 0; };
+
+/** RGBA pixels -> { idx, share } of the player colour that clearly dominates, or null. Skin, walls, sky, grey: ignored (low saturation). */
+export function classifyColor(data, w, h, tolDeg = 22) {
+  const counts = new Array(PLAYER_COLORS.length).fill(0);
+  const total = w * h;
+  for (let i = 0; i < total; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const d = mx - mn;
+    if (mx < 90 || d / mx < 0.55) continue; // too dark or not saturated enough
+    let hue;
+    if (mx === r) hue = ((g - b) / d) % 6; else if (mx === g) hue = (b - r) / d + 2; else hue = (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    let best = -1, bd = 999;
+    for (let k = 0; k < PLAYER_COLORS.length; k++) {
+      const dd = Math.min(Math.abs(hue - PLAYER_COLORS[k].hue), 360 - Math.abs(hue - PLAYER_COLORS[k].hue));
+      if (dd < bd) { bd = dd; best = k; }
+    }
+    if (bd <= tolDeg) counts[best]++;
+  }
+  let top = 0;
+  for (let k = 1; k < counts.length; k++) if (counts[k] > counts[top]) top = k;
+  const second = Math.max(0, ...counts.filter((_, k) => k !== top));
+  const share = counts[top] / total;
+  return share >= 0.2 && counts[top] >= 2 * second ? { idx: top, share } : null;
+}
+
 export class Camera {
   constructor(video) {
     this.video = video;
@@ -54,6 +92,19 @@ export class Camera {
     const sx = (v.videoWidth - side) / 2;
     const sy = (v.videoHeight - side) / 2;
     return this._decode(sx, sy, side, side, size);
+  }
+
+  /** Dominant player colour in a small square at the crosshair, or null. */
+  centreColor(frac = 0.3, size = 40) {
+    const v = this.video;
+    if (!this.stream || !v.videoWidth) return null;
+    const side = Math.min(v.videoWidth, v.videoHeight) * frac;
+    if (!this.work) this.work = document.createElement('canvas');
+    if (this.work.width !== size) this.work.width = size;
+    if (this.work.height !== size) this.work.height = size;
+    const ctx = this.work.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+    return classifyColor(ctx.getImageData(0, 0, size, size).data, size, size);
   }
 
   /** Whole frame, used by the join-by-QR scanner. */

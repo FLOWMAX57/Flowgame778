@@ -3,6 +3,11 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'Aim at a player’s marker or colour: it locks automatically, then press FIRE': 'صوّب على علامة اللاعب أو لونه: يقفل تلقائياً ثم اضغط إطلاق',
+  "aim at a player's QR or colour": 'صوّب على QR اللاعب أو لونه',
+  'Your colour: ': 'لونك: ', 'Show it on your screen, or wear something this colour. Players aim at it and it locks.': 'اعرضه على شاشتك أو البس شيئاً بهذا اللون. اللاعبون يصوّبون عليه فيقفل.',
+  'SHOW MY COLOUR FULL SCREEN': 'اعرض لوني بملء الشاشة', 'Tap to close': 'المس للإغلاق',
+  'Red': 'أحمر', 'Yellow': 'أصفر', 'Green': 'أخضر', 'Blue': 'أزرق', 'Magenta': 'أرجواني',
   'DOWNLOAD VIA BROWSER': 'تنزيل عبر المتصفح',
   'The installed copy was signed with a different key. Uninstall REAL STRIKE once, then install the new APK.': 'النسخة المثبّتة موقّعة بمفتاح مختلف. احذف REAL STRIKE مرة واحدة ثم ثبّت النسخة الجديدة.',
   'Not enough storage on the phone.': 'مساحة التخزين في الهاتف غير كافية.',
