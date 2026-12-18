@@ -1,15 +1,15 @@
 {
-  "v": 6,
+  "v": 7,
   "native": 1,
   "files": {
     "css/style.css": "10f21f6e4f5f050f73cf04ca58cf62e5284d20011cf5b9c1ab1096fa4b6082c5",
-    "index.html": "9916dbc61b3d86c69f266f4f87c03b0bbd4803a44a93f6af11549c3b56c2c698",
-    "js/app.js": "18d5cbdffe55eafe38a2e2213742b8f45bc9ad4a119996903d3f7f752092ccd5",
+    "index.html": "08883ee523206058f44c79904f8ccfc25bff2225b1fb7e62ca4f3fad4ecbc7d9",
+    "js/app.js": "69034a2f2a8553f0f037435d48191f81613e26b4ff090e08e26c0d8959edf692",
     "js/ar.js": "9c6a202c52297f9d9c7e7f126b428147b4e32b3eadc2b9a566fd8d767c72554c",
-    "js/i18n.js": "1c521aa507102275dac9f60cc45d58f87b658fb981ce3eb87e1b36e31b7585d1",
+    "js/i18n.js": "0fb6705ebeb04fb2b4166f763c25c57f0b0d4273fd2faaa13ad43551d918ef00",
     "js/net.js": "66345aaab38aecbbb9a7a014ffe5fa54b90c30a7671e753d94cdeb9d52e5c0e4",
     "js/room.js": "c48899d6e7ef16b4d9c21fbb977db8e3c766ad2a3396891176a70b2ab1516ca8",
     "js/updater.js": "5f8ab711adceb3c407af906a1a40f60aaff8f78acef49690cbe64ce52c756624",
-    "version.json": "ba269a7179d7d7793c71aedcf2971890b61cbf39f1d315bf069ef180de594901"
+    "version.json": "de77b8e35c6330d80a6c0c7b5fd213bbdba495c19d398425ab215bcfe9f8e822"
   }
 }

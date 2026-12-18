@@ -66,6 +66,7 @@ async function boot() {
   $('#btnUpdate').addEventListener('click', () => doCheckUpdate(true));
   $('#apkGo').addEventListener('click', () => apkAction());
   $('#apkLater').addEventListener('click', apkSkip);
+  $('#apkBrowser').addEventListener('click', () => { if (pendingApk && S.plug) S.plug.openUrl({ url: pendingApk.url }).catch(() => {}); });
   $('#apkClose').addEventListener('click', apkSkip);
   $('#updNow').addEventListener('click', () => installUpdate());
   $('#updLater').addEventListener('click', () => { $('#updBanner').hidden = true; });
@@ -146,7 +147,25 @@ async function doCheckUpdate(manual) {
 }
 // ---- full APK update (download inside the app, then hand it to the system installer)
 const APK_MANIFEST = 'https://raw.githubusercontent.com/FLOWMAX57/Flowgame778/main/apk.json';
-let pendingApk = null, apkStage = 'idle', dlHandle = null;
+let pendingApk = null, apkStage = 'idle', dlHandle = null, instHandle = null;
+function installFailText(msg) {
+  if (/INCOMPATIBLE|signature/i.test(msg)) return 'The installed copy was signed with a different key. Uninstall REAL STRIKE once, then install the new APK.';
+  if (/STORAGE/i.test(msg)) return 'Not enough storage on the phone.';
+  return 'Android refused the install: ' + msg;
+}
+async function listenInstall() {
+  if (instHandle || !S.plug) return;
+  instHandle = await S.plug.addListener('installState', (e) => {
+    const go = $('#apkGo');
+    if (e.state === 'failed') {
+      $('#apkStatus').textContent = installFailText(e.message || ('code ' + e.code));
+      go.disabled = false; go.textContent = 'RETRY'; apkStage = 'downloaded';
+      $('#apkBrowser').hidden = false;
+    } else if (e.state === 'pending') {
+      $('#apkStatus').textContent = 'The installer is open. Confirm to finish the update.';
+    }
+  });
+}
 function apkSkipped(code) { try { return localStorage.getItem('rs.apkSkip') === String(code) && Date.now() - Number(localStorage.getItem('rs.apkSkipAt') || 0) < 24 * 3600e3; } catch { return false; } }
 function apkSkip() { try { if (pendingApk) { localStorage.setItem('rs.apkSkip', String(pendingApk.versionCode)); localStorage.setItem('rs.apkSkipAt', String(Date.now())); } } catch { /* ignore */ } $('#sheetApk').hidden = true; }
 const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
@@ -165,7 +184,7 @@ async function checkApk(manual) {
   const notes = (m.notes && (m.notes[lang === 'ar' ? 'ar' : 'en'] || m.notes.en)) || [];
   $('#apkNotes').innerHTML = '';
   notes.forEach((x) => { const li = document.createElement('li'); li.textContent = x; li.dataset.noI18n = '1'; $('#apkNotes').appendChild(li); });
-  $('#apkProg').hidden = true; $('#apkStatus').textContent = '';
+  $('#apkProg').hidden = true; $('#apkStatus').textContent = ''; $('#apkBrowser').hidden = true;
   $('#apkGo').disabled = false; $('#apkGo').textContent = 'DOWNLOAD & INSTALL';
   $('#sheetApk').hidden = false;
   return true;
@@ -197,6 +216,7 @@ async function apkAction() {
 async function apkInstall() {
   const go = $('#apkGo');
   try {
+    await listenInstall();
     const r = await S.plug.installApk();
     if (r && r.needsPermission) {
       apkStage = 'perm'; go.disabled = false; go.textContent = 'CONTINUE';
@@ -210,6 +230,7 @@ async function apkInstall() {
     if (/no-file/.test(m)) { apkStage = 'idle'; go.disabled = false; go.textContent = 'RETRY'; $('#apkStatus').textContent = 'The downloaded file is gone. Press RETRY to download it again.'; return; }
     $('#apkStatus').textContent = 'Could not open the installer: ' + m;
     go.disabled = false; go.textContent = 'RETRY'; apkStage = 'downloaded';
+    $('#apkBrowser').hidden = false;
   }
 }
 

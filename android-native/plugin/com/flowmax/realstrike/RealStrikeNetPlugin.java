@@ -2,7 +2,14 @@ package com.flowmax.realstrike;
 
 import android.Manifest;
 import android.content.Context;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import androidx.core.content.ContextCompat;
+import java.io.FileInputStream;
+import java.io.OutputStream;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.provider.Settings;
@@ -506,7 +513,58 @@ public class RealStrikeNetPlugin extends Plugin {
         }, "rs-download").start();
     }
 
-    /** Opens Android's installer for the downloaded APK (asks for "install unknown apps" first if needed). */
+    private static final String INSTALL_ACTION = "com.flowmax.realstrike.INSTALL_RESULT";
+    private BroadcastReceiver installReceiver;
+
+    /** Opens a web page in the phone's browser (manual fallback for downloading the APK). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        try {
+            String url = call.getString("url", "");
+            if (!url.startsWith("https://")) { call.reject("bad-url"); return; }
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("open:" + e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void ensureInstallReceiver() {
+        if (installReceiver != null) return;
+        installReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                JSObject o = new JSObject();
+                o.put("code", status);
+                o.put("message", msg == null ? "" : msg);
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) {
+                        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        try { ctx.startActivity(confirm); } catch (Exception e) { o.put("code", PackageInstaller.STATUS_FAILURE); o.put("message", "confirm:" + e.getMessage()); notifyListeners("installState", o); return; }
+                    }
+                    o.put("state", "pending");
+                } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                    o.put("state", "success");
+                } else {
+                    o.put("state", "failed");
+                }
+                notifyListeners("installState", o);
+            }
+        };
+        ContextCompat.registerReceiver(getContext(), installReceiver, new IntentFilter(INSTALL_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    /**
+     * Installs the downloaded APK through Android's PackageInstaller (the system's own session API), which does not
+     * depend on the installer being able to open a file URI and reports the real failure reason ("installState").
+     * Asks for "install unknown apps" first if needed.
+     */
     @PluginMethod
     public void installApk(PluginCall call) {
         Context c = getContext();
@@ -522,11 +580,23 @@ public class RealStrikeNetPlugin extends Plugin {
             return;
         }
         try {
-            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".updateprovider", f);
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            c.startActivity(i);
+            ensureInstallReceiver();
+            PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            int id = pi.createSession(sp);
+            try (PackageInstaller.Session ss = pi.openSession(id)) {
+                try (InputStream in = new FileInputStream(f); OutputStream out = ss.openWrite("base.apk", 0, f.length())) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    ss.fsync(out);
+                }
+                Intent cb = new Intent(INSTALL_ACTION).setPackage(c.getPackageName());
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                PendingIntent pend = PendingIntent.getBroadcast(c, id, cb, flags);
+                ss.commit(pend.getIntentSender());
+            }
             o.put("started", true);
             call.resolve(o);
         } catch (Exception e) {
@@ -582,6 +652,7 @@ public class RealStrikeNetPlugin extends Plugin {
     protected void handleOnDestroy() {
         disconnectInternal();
         stopHostInternal();
+        if (installReceiver != null) { try { getContext().unregisterReceiver(installReceiver); } catch (RuntimeException ignored) { } installReceiver = null; }
         if (p2p != null) { p2p.release(); p2p = null; }
         releaseLocks();
     }

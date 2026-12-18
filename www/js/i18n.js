@@ -3,6 +3,9 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'DOWNLOAD VIA BROWSER': 'تنزيل عبر المتصفح',
+  'The installed copy was signed with a different key. Uninstall REAL STRIKE once, then install the new APK.': 'النسخة المثبّتة موقّعة بمفتاح مختلف. احذف REAL STRIKE مرة واحدة ثم ثبّت النسخة الجديدة.',
+  'Not enough storage on the phone.': 'مساحة التخزين في الهاتف غير كافية.',
   'Connection lost. Waiting for the network, it will continue from where it stopped…': 'انقطع الاتصال. بانتظار الشبكة، وسيكمل من حيث توقف…',
   'Connection lost. Press RETRY to continue from where it stopped.': 'انقطع الاتصال. اضغط إعادة المحاولة ليكمل من حيث توقف.',
   'The file did not match, try again.': 'الملف غير مطابق، حاول مرة أخرى.',
