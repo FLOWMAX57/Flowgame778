@@ -1,19 +1,19 @@
 {
-  "versionCode": 13,
-  "versionName": "1.0.13",
-  "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/latest/realstrike.apk",
-  "sha256": "a156075f66e7efcfa3e32b3b0bd02df04187dd64346511f25e696fe9fcc16a94",
-  "size": 3283187,
+  "versionCode": 14,
+  "versionName": "1.0.14",
+  "url": "https://github.com/FLOWMAX57/Flowgame778/releases/download/v14/realstrike-14.apk",
+  "sha256": "94a227ed8387f3425813fe9307424ad47a18313a21dd97caffefbf9c08639594",
+  "size": 3284851,
   "notes": {
     "ar": [
-      "إصلاح: صاحب الغرفة لا يدخل المباراة عند الضغط على ابدأ المباراة",
-      "قفل تلقائي على اللاعب عند توجيه الكاميرا لعلامة AR الخاصة به (بموافقته)",
-      "زر علامتي داخل المباراة لعرض علامتك للخصم"
+      "تنزيل التحديث يكمل من حيث توقف إذا انقطعت الشبكة، ولا يبدأ من الصفر",
+      "إصلاح مشكلة تثبيت التحديث من داخل اللعبة",
+      "لن تظهر لك التحديثات إلا عند صدور إصدار مهم، و«لاحقاً» تخفي التنبيه 24 ساعة"
     ],
     "en": [
-      "Fix: host did not enter the match when pressing Start",
-      "Automatic lock when the crosshair is on a player's AR marker (with consent)",
-      "MY MARKER button during the match"
+      "Update download resumes where it stopped after a network cut",
+      "Fix: installing the update from inside the game",
+      "Updates are only offered for real releases; LATER hides the prompt for 24h"
     ]
   }
 }
