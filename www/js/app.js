@@ -65,8 +65,8 @@ async function boot() {
   $$('#setLang button').forEach((b) => { b.classList.toggle('on', b.dataset.lang === lang); b.addEventListener('click', () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }); });
   $('#btnUpdate').addEventListener('click', () => doCheckUpdate(true));
   $('#apkGo').addEventListener('click', () => apkAction());
-  $('#apkLater').addEventListener('click', () => { $('#sheetApk').hidden = true; });
-  $('#apkClose').addEventListener('click', () => { $('#sheetApk').hidden = true; });
+  $('#apkLater').addEventListener('click', apkSkip);
+  $('#apkClose').addEventListener('click', apkSkip);
   $('#updNow').addEventListener('click', () => installUpdate());
   $('#updLater').addEventListener('click', () => { $('#updBanner').hidden = true; });
   currentVersion().then((v) => { $('#verText').textContent = 'Version ' + v; });
@@ -147,6 +147,8 @@ async function doCheckUpdate(manual) {
 // ---- full APK update (download inside the app, then hand it to the system installer)
 const APK_MANIFEST = 'https://raw.githubusercontent.com/FLOWMAX57/Flowgame778/main/apk.json';
 let pendingApk = null, apkStage = 'idle', dlHandle = null;
+function apkSkipped(code) { try { return localStorage.getItem('rs.apkSkip') === String(code) && Date.now() - Number(localStorage.getItem('rs.apkSkipAt') || 0) < 24 * 3600e3; } catch { return false; } }
+function apkSkip() { try { if (pendingApk) { localStorage.setItem('rs.apkSkip', String(pendingApk.versionCode)); localStorage.setItem('rs.apkSkipAt', String(Date.now())); } } catch { /* ignore */ } $('#sheetApk').hidden = true; }
 const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
 
 async function checkApk(manual) {
@@ -154,7 +156,8 @@ async function checkApk(manual) {
   if (!r.ok) throw new Error('http ' + r.status);
   const m = await r.json();
   const info = await S.plug.appInfo();
-  if (!(m.versionCode > info.versionCode)) { if (manual) toast('You have the latest version'); return false; }
+  if (!(m.versionCode > info.versionCode)) { S.plug.clearUpdate().catch(() => {}); if (manual) toast('You have the latest version'); return false; }
+  if (!manual && apkSkipped(m.versionCode)) return false;
   if (S.role) { if (manual) toast('Leave the room first'); return true; }
   pendingApk = m; apkStage = 'idle';
   $('#apkVer').textContent = 'v' + m.versionName;
@@ -178,13 +181,15 @@ async function apkAction() {
     dlHandle = await S.plug.addListener('dlProgress', (e) => {
       const pct = e.total > 0 ? Math.min(100, Math.floor((e.done / e.total) * 100)) : 0;
       $('#apkBar').style.width = pct + '%'; $('#apkPct').textContent = pct + '%';
+      $('#apkStatus').textContent = e.waiting ? 'Connection lost. Waiting for the network, it will continue from where it stopped…' : 'Downloading…';
     });
     await S.plug.downloadApk({ url: pendingApk.url, sha256: pendingApk.sha256 || '' });
     $('#apkBar').style.width = '100%'; $('#apkPct').textContent = '100%';
     apkStage = 'downloaded';
     await apkInstall();
-  } catch {
-    $('#apkStatus').textContent = 'Download failed. Check your internet and try again.';
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    $('#apkStatus').textContent = /sha-mismatch/.test(m) ? 'The file did not match, try again.' : 'Connection lost. Press RETRY to continue from where it stopped.';
     go.disabled = false; go.textContent = 'RETRY'; apkStage = 'idle';
   } finally { if (dlHandle) { try { await dlHandle.remove(); } catch { /* ignore */ } dlHandle = null; } }
 }
@@ -200,9 +205,11 @@ async function apkInstall() {
       apkStage = 'downloaded'; go.disabled = false; go.textContent = 'INSTALL';
       $('#apkStatus').textContent = 'The installer is open. Confirm to finish the update.';
     }
-  } catch {
-    $('#apkStatus').textContent = 'Download failed. Check your internet and try again.';
-    go.disabled = false; go.textContent = 'RETRY'; apkStage = 'idle';
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/no-file/.test(m)) { apkStage = 'idle'; go.disabled = false; go.textContent = 'RETRY'; $('#apkStatus').textContent = 'The downloaded file is gone. Press RETRY to download it again.'; return; }
+    $('#apkStatus').textContent = 'Could not open the installer: ' + m;
+    go.disabled = false; go.textContent = 'RETRY'; apkStage = 'downloaded';
   }
 }
 

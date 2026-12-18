@@ -3,6 +3,10 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'Connection lost. Waiting for the network, it will continue from where it stopped…': 'انقطع الاتصال. بانتظار الشبكة، وسيكمل من حيث توقف…',
+  'Connection lost. Press RETRY to continue from where it stopped.': 'انقطع الاتصال. اضغط إعادة المحاولة ليكمل من حيث توقف.',
+  'The file did not match, try again.': 'الملف غير مطابق، حاول مرة أخرى.',
+  'The downloaded file is gone. Press RETRY to download it again.': 'الملف المنزَّل لم يعد موجوداً. اضغط إعادة المحاولة لتنزيله من جديد.',
   'MY MARKER': 'علامتي',
   'NEW UPDATE': 'تحديث جديد', "What's new": 'الجديد في هذا الإصدار', 'DOWNLOAD & INSTALL': 'تنزيل وتثبيت', 'LATER': 'لاحقاً',
   'Downloading…': 'جارٍ التنزيل…', 'Verifying…': 'جارٍ التحقق من الملف…', 'Download failed. Check your internet and try again.': 'فشل التنزيل. تأكد من الإنترنت وحاول مرة أخرى.',

@@ -454,7 +454,6 @@ public class RealStrikeNetPlugin extends Plugin {
             o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
             o.put("versionName", pi.versionName);
             o.put("canInstall", Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls());
-            deleteDir(new File(c.getCacheDir(), "updates")); // leftover from a finished update
             call.resolve(o);
         } catch (Exception e) {
             call.reject("appinfo:" + e.getMessage());
@@ -470,63 +469,38 @@ public class RealStrikeNetPlugin extends Plugin {
         return host != null && (host.equals("github.com") || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com"));
     }
 
-    /** Downloads the APK into the app cache with "dlProgress" events {done,total}; verifies SHA-256 when given. */
+    /** Deletes the downloaded update (called once the installed version is already as new as the downloaded one). */
+    @PluginMethod
+    public void clearUpdate(PluginCall call) {
+        deleteDir(new File(getContext().getCacheDir(), "updates"));
+        call.resolve();
+    }
+
+    /**
+     * Downloads the APK into the app cache with "dlProgress" events {done,total,waiting}. A dropped connection
+     * resumes from the bytes already on disk (also after the app is closed); verifies SHA-256 when given.
+     */
     @PluginMethod
     public void downloadApk(final PluginCall call) {
         final String url = call.getString("url", "");
-        final String want = call.getString("sha256", "").toLowerCase();
+        final String want = call.getString("sha256", "");
         new Thread(() -> {
-            File dir = new File(getContext().getCacheDir(), "updates");
-            File part = new File(dir, "update.apk.part");
-            File done = new File(dir, "update.apk");
             try {
-                dir.mkdirs();
-                deleteDir(dir);
-                String cur = url;
-                HttpURLConnection con = null;
-                for (int hop = 0; hop < 6; hop++) {
-                    URL u = new URL(cur);
-                    if (!"https".equals(u.getProtocol()) || !allowedHost(u.getHost())) throw new Exception("blocked-host");
-                    con = (HttpURLConnection) u.openConnection();
-                    con.setInstanceFollowRedirects(false);
-                    con.setConnectTimeout(15000);
-                    con.setReadTimeout(20000);
-                    int code = con.getResponseCode();
-                    if (code >= 300 && code < 400) { cur = new URL(u, con.getHeaderField("Location")).toString(); con.disconnect(); con = null; continue; }
-                    if (code != 200) throw new Exception("http-" + code);
-                    break;
-                }
-                if (con == null) throw new Exception("redirects");
-                long total = con.getContentLengthLong();
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                long got = 0, lastEmit = 0;
-                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(part)) {
-                    byte[] buf = new byte[32 * 1024];
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                        md.update(buf, 0, n);
-                        got += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastEmit > 250) {
-                            lastEmit = now;
+                File dir = new File(getContext().getCacheDir(), "updates");
+                File f = com.flowmax.realstrike.net.ResumableDownload.run(url, want, dir,
+                        u -> "https".equals(u.getProtocol()) && allowedHost(u.getHost()),
+                        (done, total, waiting) -> {
                             JSObject p = new JSObject();
-                            p.put("done", got);
+                            p.put("done", done);
                             p.put("total", total);
+                            p.put("waiting", waiting);
                             notifyListeners("dlProgress", p);
-                        }
-                    }
-                }
-                StringBuilder hex = new StringBuilder();
-                for (byte b : md.digest()) hex.append(String.format("%02x", b));
-                if (!want.isEmpty() && !want.equals(hex.toString())) { part.delete(); throw new Exception("sha-mismatch"); }
-                if (!part.renameTo(done)) throw new Exception("rename");
+                        },
+                        20L * 60 * 1000);
                 JSObject o = new JSObject();
-                o.put("size", done.length());
-                o.put("sha256", hex.toString());
+                o.put("size", f.length());
                 call.resolve(o);
             } catch (Exception e) {
-                part.delete();
                 call.reject(String.valueOf(e.getMessage()));
             }
         }, "rs-download").start();

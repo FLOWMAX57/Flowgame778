@@ -1,12 +1,12 @@
 {
   "ar": [
-    "إصلاح: صاحب الغرفة لا يدخل المباراة عند الضغط على ابدأ المباراة",
-    "قفل تلقائي على اللاعب عند توجيه الكاميرا لعلامة AR الخاصة به (بموافقته)",
-    "زر علامتي داخل المباراة لعرض علامتك للخصم"
+    "تنزيل التحديث يكمل من حيث توقف إذا انقطعت الشبكة، ولا يبدأ من الصفر",
+    "إصلاح مشكلة تثبيت التحديث من داخل اللعبة",
+    "لن تظهر لك التحديثات إلا عند صدور إصدار مهم، و«لاحقاً» تخفي التنبيه 24 ساعة"
   ],
   "en": [
-    "Fix: host did not enter the match when pressing Start",
-    "Automatic lock when the crosshair is on a player's AR marker (with consent)",
-    "MY MARKER button during the match"
+    "Update download resumes where it stopped after a network cut",
+    "Fix: installing the update from inside the game",
+    "Updates are only offered for real releases; LATER hides the prompt for 24h"
   ]
 }

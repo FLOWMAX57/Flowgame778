@@ -74,18 +74,27 @@ jobs:
         with:
           name: realstrike-apk
           path: realstrike.apk
-      - name: Publish release + update manifest (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # Players are only offered an update when the commit message contains [release] (or this workflow is run by
+      # hand), so ordinary fixes do not trigger a stream of update prompts.
+      # Every release keeps its own tag + file (the file never changes after upload, so apk.json's checksum always
+      # matches); "latest" is a moving copy for the plain download link.
+      - name: Publish release + update manifest
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          URL="https://github.com/${{ github.repository }}/releases/download/latest/realstrike.apk"
-          node scripts/make-apk-manifest.mjs realstrike.apk "${{ github.run_number }}" "1.0.${{ github.run_number }}" "$URL"
+          N=${{ github.run_number }}
+          cp realstrike.apk "realstrike-$N.apk"
+          URL="https://github.com/${{ github.repository }}/releases/download/v$N/realstrike-$N.apk"
+          node scripts/make-apk-manifest.mjs "realstrike-$N.apk" "$N" "1.0.$N" "$URL"
+          gh release create "v$N" "realstrike-$N.apk" --title "REAL STRIKE 1.0.$N" --notes "Build $N"
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest realstrike.apk --title "REAL STRIKE 1.0.${{ github.run_number }}" --notes "Automatic build ${{ github.run_number }}"
+          gh release create latest realstrike.apk --title "REAL STRIKE (latest, 1.0.$N)" --notes "Always the newest build: 1.0.$N"
+          # keep only the 3 newest versioned releases
+          gh release list --limit 50 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+$' | sort -t v -k2 -n -r | tail -n +4 | while read T; do gh release delete "$T" --cleanup-tag --yes || true; done
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add apk.json
-          git commit -m "apk.json for build ${{ github.run_number }} [skip ci]" || exit 0
+          git commit -m "apk.json for build $N [skip ci]" || exit 0
           git pull --rebase origin main
           git push origin HEAD:main
