@@ -617,6 +617,7 @@ function stopCamera() {
 
 // ------------------------------------------------------------------------------ match UI
 function enterMatchUi(ms) {
+  S.awarded = false;
   S.abCd = {}; renderAbBar();
   S.matchActive = true; S.ammo = MAG; S.reloading = false; S.lock = null; renderAmmo();
   closeJoin(); $('#sheetMarker').hidden = true;
@@ -866,6 +867,20 @@ function onFire() {
   if (S.ammo === 0) reload();
 }
 
+// ---- Local progress: XP, level and a daily reward. Stored only on this phone (no server, no internet).
+const RANKS = ['ROOKIE', 'SCOUT', 'RANGER', 'ELITE', 'LEGEND'];
+function progLoad() { try { return JSON.parse(localStorage.getItem('rs.prog')) || { xp: 0, day: '', games: 0 }; } catch { return { xp: 0, day: '', games: 0 }; } }
+function levelOf(xp) { return 1 + Math.floor(Math.sqrt(xp / 100)); }
+function awardMatch(me, won) {
+  const pr = progLoad(); const before = levelOf(pr.xp);
+  let gain = 20 + me.kills * 15 + Math.floor(me.score / 10) + (won ? 50 : 0);
+  const today = new Date().toISOString().slice(0, 10); let daily = 0;
+  if (pr.day !== today) { daily = 100; pr.day = today; }
+  pr.xp += gain + daily; pr.games++;
+  try { localStorage.setItem('rs.prog', JSON.stringify(pr)); } catch { /* ignore */ }
+  const lv = levelOf(pr.xp);
+  return { gain, daily, lv, up: lv > before, rank: RANKS[Math.min(RANKS.length - 1, Math.floor((lv - 1) / 3))], next: Math.pow(lv, 2) * 100 - pr.xp };
+}
 function showResults() {
   const snap = S.snap;
   if (!snap) return;
@@ -874,6 +889,11 @@ function showResults() {
   $('#endTitle').textContent = won ? 'VICTORY' : 'MATCH OVER';
   $('#endSub').textContent = snap.reason === 'goal' ? 'Kill goal reached' : snap.reason === 'time' ? 'Time is up' : 'Not enough players left';
   $('#endList').innerHTML = rows.map((p) => `<li class="${p.pid === myPid() ? 'me' : ''}">${p.pid === snap.winner ? '♛ ' : ''}${esc(p.name)} — ${p.kills} kills · ${p.score} pts</li>`).join('');
+  const mi = meInfo();
+  if (mi && !S.awarded) {
+    S.awarded = true; const r = awardMatch(mi, won);
+    $('#endSub').textContent += ' · +' + r.gain + (r.daily ? ' +' + r.daily + ' (daily reward)' : '') + ' XP · LEVEL ' + r.lv + ' ' + r.rank + (r.up ? ' ▲ LEVEL UP!' : '');
+  }
   $('#btnRematch').textContent = isHost() ? 'REMATCH' : 'WAIT FOR HOST';
   $('#ovEnd').hidden = false;
   S.plug?.keepAwake({ on: false }).catch(() => {});

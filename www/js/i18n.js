@@ -110,6 +110,7 @@ const DICT = {
 const WORDS = { lobby: 'في الانتظار', playing: 'جارية' };
 
 const PATTERNS = [
+  [/^(.*) · \+(\d+)( \+(\d+) \(daily reward\))? XP · LEVEL (\d+) (\w+)( ▲ LEVEL UP!)?$/, (s, g, _x, d, lv, rk, up) => `${T(s)} · +${g}${d ? ' +' + d + ' (مكافأة يومية)' : ''} نقطة خبرة · المستوى ${lv} (${{ROOKIE:'مبتدئ',SCOUT:'كشّاف',RANGER:'مقاتل',ELITE:'نخبة',LEGEND:'أسطورة'}[rk] || rk})${up ? ' ▲ ترقية!' : ''}`],
   [/^(.+) used FLASH!$/, (a) => a + ' استخدم الوميض!'],
   [/^(.+) used (OVERCLOCK|SHIELD)$/, (a, b) => a + ' استخدم ' + (b === 'SHIELD' ? 'الدرع' : 'التسريع')],
   [/^(.+) ON$/, (a) => a + ' يعمل'],
