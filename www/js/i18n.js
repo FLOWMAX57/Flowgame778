@@ -3,6 +3,12 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'LOADOUT (pick 2)': 'التجهيزات (اختر 2)',
+  '⚡ OVERCLOCK': '⚡ تسريع الإطلاق',
+  '✦ FLASH': '✦ وميض',
+  '🛡 SHIELD': '🛡 درع',
+  'BLINDED!': 'أنت مُعمى!',
+
   'CALIBRATE PLAYERS': 'معايرة اللاعبين', 'CALIBRATE': 'معايرة',
   "Point your camera at a player's clothes for 10 seconds so the game learns their colour. Only a colour is saved, never a picture. Choose clothes with a clear colour (not black, white, grey or skin tone).": 'وجّه كاميرتك نحو ملابس اللاعب لمدة 10 ثوانٍ لتتعلم اللعبة لونها. يُحفظ اللون فقط وليس أي صورة. اختر ملابس بلون واضح (ليس أسود ولا أبيض ولا رمادياً ولا بلون البشرة).',
   'ENEMY': 'عدو', 'FRIEND': 'صديق', 'SCAN 10 s': 'مسح 10 ثوانٍ', 'RESCAN': 'إعادة المسح', 'CANCEL': 'إلغاء',
@@ -104,6 +110,9 @@ const DICT = {
 const WORDS = { lobby: 'في الانتظار', playing: 'جارية' };
 
 const PATTERNS = [
+  [/^(.+) used FLASH!$/, (a) => a + ' استخدم الوميض!'],
+  [/^(.+) used (OVERCLOCK|SHIELD)$/, (a, b) => a + ' استخدم ' + (b === 'SHIELD' ? 'الدرع' : 'التسريع')],
+  [/^(.+) ON$/, (a) => a + ' يعمل'],
   [/^Room (\S+) · (.*)$/, (a, b) => `غرفة ${a} · ${b}`],
   [/^(\d+)\/(\d+) players · (\w+)$/, (a, b, c) => `${a}/${b} لاعبين · ${WORDS[c] || c}`],
   [/^Joined room (\S+)$/, (a) => `تم الانضمام للغرفة ${a}`],

@@ -18,7 +18,7 @@ const saveSettings = () => { try { localStorage.setItem('rs.settings', JSON.stri
 function diag() { const g = nativeSignals(); return ' [cap:' + (g.cap ? 1 : 0) + ' plat:' + g.platform + ' br:' + (g.bridge ? 1 : 0) + ']'; }
 
 const S = {
-  sigs: {}, rel: {}, tracks: [],
+  sigs: {}, rel: {}, tracks: [], lo: [], abCd: {},
   plug: null, caps: null, mode: 'lan',
   role: null, host: null, client: null, session: null,
   snap: null, snapAt: 0, joinCode: '', hostInfo: null,
@@ -97,6 +97,11 @@ async function boot() {
   $('#btnMarker').addEventListener('click', openMarker);
   $('#btnMarkerHud').addEventListener('click', openMarker);
   $('#btnCal').addEventListener('click', openCal);
+  $('#loadout').addEventListener('click', (ev) => {
+    const id = ev.target.dataset?.ab; if (!id) return;
+    const cur = S.lo.includes(id) ? S.lo.filter((x) => x !== id) : [...S.lo, id].slice(-2);
+    S.lo = cur; S.session?.setLoadout?.(cur); renderLoadout();
+  });
   $('#btnCalHud').addEventListener('click', openCal);
   $('#calClose').addEventListener('click', () => { endCalScan(); $('#sheetCal').hidden = true; });
   $('#calCancel').addEventListener('click', endCalScan);
@@ -334,7 +339,7 @@ function copyCode() {
 }
 
 function leaveRoom() {
-  S.sigs = {}; S.rel = {};
+  S.sigs = {}; S.rel = {}; S.lo = []; renderLoadout();
   try { S.client?.leave(); } catch { /* ignore */ }
   try { S.host?.close(); } catch { /* ignore */ }
   if (S.plug) {
@@ -504,11 +509,28 @@ function onSnap(snap) {
   }
 }
 
+const AB_LABEL = { overclock: '⚡ OVERCLOCK', flash: '✦ FLASH', shield: '🛡 SHIELD' };
+function renderLoadout() { document.querySelectorAll('#loadout button').forEach((b) => b.classList.toggle('on', S.lo.includes(b.dataset.ab))); }
+function renderAbBar() {
+  const bar = $('#abBar'); bar.textContent = '';
+  const mine = meInfo()?.lo || S.lo;
+  for (const id of mine) {
+    const b = document.createElement('button'); b.textContent = AB_LABEL[id]; b.dataset.ab = id;
+    b.disabled = (S.abCd[id] || 0) > Date.now();
+    b.addEventListener('click', () => { if (S.session?.useAbility(id)) { S.abCd[id] = Date.now() + 20000; renderAbBar(); setTimeout(renderAbBar, 20100); } });
+    bar.appendChild(b);
+  }
+}
 function onEvent(e) {
   const me = myPid();
   switch (e.k) {
     case 'countdown': enterMatchUi(e.in); break;
     case 'go': $('#ovCount').hidden = true; beep('ok'); break;
+    case 'ability':
+      if (e.id === 'flash' && e.pid !== me) { flash('#ovFlash', e.ms); buzz(200); toast(nameOf(e.pid) + ' used FLASH!'); }
+      else if (e.pid === me) toast(AB_LABEL[e.id] + ' ON');
+      else toast(nameOf(e.pid) + ' used ' + e.id.toUpperCase());
+      break;
     case 'hit':
       if (e.vic === me) {
         $('#hitDmg').textContent = e.dmg; flash('#ovHit', 900); beep('hit'); buzz(120);
@@ -522,6 +544,7 @@ function onEvent(e) {
     case 'respawn': if (e.pid === me) { $('#ovDead').hidden = true; S.ammo = MAG; renderAmmo(); } break;
     case 'blocked':
       if (e.by === me && e.reason === 'consent') toast(nameOf(e.vic) + ' has not enabled markers');
+      if (e.by === me && e.reason === 'flash') toast('BLINDED!');
       break;
     case 'down': if (e.pid !== me) toast(nameOf(e.pid) + ' lost connection'); break;
     case 'back': if (e.pid !== me) toast(nameOf(e.pid) + ' is back'); break;
@@ -594,6 +617,7 @@ function stopCamera() {
 
 // ------------------------------------------------------------------------------ match UI
 function enterMatchUi(ms) {
+  S.abCd = {}; renderAbBar();
   S.matchActive = true; S.ammo = MAG; S.reloading = false; S.lock = null; renderAmmo();
   closeJoin(); $('#sheetMarker').hidden = true;
   $('#ovEnd').hidden = true; $('#ovDead').hidden = true;

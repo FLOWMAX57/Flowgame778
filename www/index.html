@@ -67,6 +67,8 @@
             <div class="rid"><span id="roomId">0000</span><button class="icon-btn sm" id="btnCopy" aria-label="Copy join code">⧉</button></div>
             <button class="link" id="btnMarker" hidden>MY AR MARKER</button>
             <button class="link" id="btnCal" hidden>CALIBRATE PLAYERS</button>
+            <div class="loadout" id="loadout"><span class="dim">LOADOUT (pick 2)</span>
+              <button data-ab="overclock">⚡ OVERCLOCK</button><button data-ab="flash">✦ FLASH</button><button data-ab="shield">🛡 SHIELD</button></div>
           </div>
           <div class="qr-box">
             <div class="qr" id="qrBox"></div>
@@ -115,6 +117,8 @@
     <div id="tracks"></div>
     <button class="markhud" id="btnMarkerHud">MY MARKER</button><button class="markhud calhud" id="btnCalHud">CALIBRATE</button>
 
+    <div class="abbar" id="abBar"></div>
+    <div class="ovflash" id="ovFlash" hidden></div>
     <button class="fire" id="btnFire" aria-label="Fire"><svg viewBox="0 0 64 64"><path d="M20 46 40 14c3-5 9-5 11-1 2 4-1 8-5 11L26 52c-3 3-8 2-10-1-1-2-1-4 4-5Z"/></svg></button>
     <button class="reload" id="btnReload" aria-label="Reload"><svg viewBox="0 0 48 48"><path d="M38 24a14 14 0 1 1-4-10M34 6v9h-9"/></svg><span id="ammo">12</span></button>
 

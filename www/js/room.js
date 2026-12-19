@@ -6,6 +6,14 @@
 // A "hit" never comes from a camera stream: nothing but small JSON lines crosses the network.
 
 export const PROTO = 1;
+/** Abilities: overclock = no reload delay for a while, flash = every opponent is blinded and cannot fire, shield = invulnerable. */
+export const ABILITIES = ['overclock', 'flash', 'shield'];
+export function cleanLoadout(l) {
+  if (!Array.isArray(l)) return [];
+  const out = [];
+  for (const x of l) if (ABILITIES.includes(x) && !out.includes(x) && out.length < 2) out.push(x);
+  return out;
+}
 
 export const DEFAULTS = {
   maxPlayers: 4,
@@ -22,6 +30,11 @@ export const DEFAULTS = {
   hitScore: 10,
   killScore: 50,
   maxHp: 100,
+  abilityCdMs: 20000,
+  flashMs: 2500,
+  shieldMs: 3000,
+  overclockMs: 4000,
+  overclockFireMs: 80,
 };
 
 function defaultEnv() {
@@ -102,6 +115,11 @@ export class HostSession extends Emitter {
   /** Opt in/out of being identified by an AR marker (consent). Other players' marker hits only count while on. */
   setMarker(on) { this.me.marker = !!on; this._pushSnap(); }
 
+  /** Choose up to two abilities before the match (lobby only). */
+  setLoadout(l) { if (this.phase === 'lobby') { this.me.lo = cleanLoadout(l); this._pushSnap(); } }
+
+  useAbility(id) { return this._useAbility(this.hostPid, id); }
+
   startMatch() {
     if (!this.canStart()) return false;
     this.phase = 'countdown';
@@ -158,7 +176,7 @@ export class HostSession extends Emitter {
       reason: this.endReason,
       max: this.cfg.maxPlayers,
       players: [...this.players.values()].map((p) => ({
-        pid: p.pid, name: p.name, host: !!p.isHost, ready: p.ready, conn: p.conn, marker: p.marker,
+        pid: p.pid, name: p.name, host: !!p.isHost, ready: p.ready, conn: p.conn, marker: p.marker, lo: p.lo,
         hp: p.hp, kills: p.kills, deaths: p.deaths, score: p.score, dead: p.dead,
         respIn: p.dead ? Math.max(0, p.respawnAt - now) : 0,
       })),
@@ -171,7 +189,7 @@ export class HostSession extends Emitter {
     const p = {
       pid, name, tok: randId(this.env, 12), peer: null, conn: false, ready: false, isHost: false,
       hp: this.cfg.maxHp, kills: 0, deaths: 0, score: 0, dead: false, respawnAt: 0, invulnUntil: 0,
-      lastFire: 0, graceTimer: null, marker: false, // marker = this player agreed to be identified by an AR marker
+      lastFire: 0, graceTimer: null, marker: false, lo: [], abReady: {}, flashUntil: 0, oclUntil: 0, // marker = this player agreed to be identified by an AR marker
     };
     this.players.set(pid, p);
     return p;
@@ -180,6 +198,7 @@ export class HostSession extends Emitter {
   _resetStats(p) {
     p.hp = this.cfg.maxHp; p.kills = 0; p.deaths = 0; p.score = 0;
     p.dead = false; p.respawnAt = 0; p.invulnUntil = 0; p.lastFire = 0;
+    p.abReady = {}; p.flashUntil = 0; p.oclUntil = 0;
   }
 
   _timer(ms, fn) {
@@ -255,6 +274,12 @@ export class HostSession extends Emitter {
         if (p) { p.marker = !!m.marker; this._pushSnap(); }
         break;
       }
+      case 'lo': {
+        const p = this.players.get(pid);
+        if (p && this.phase === 'lobby') { p.lo = cleanLoadout(m.lo); this._pushSnap(); }
+        break;
+      }
+      case 'ab': this._useAbility(pid, m.id); break;
       case 'fire': this._applyFire(pid, m.target, m.via); break;
       case 'bye': this.net.kick(peerId); this._removePlayer(pid); break;
       default: break;
@@ -310,13 +335,31 @@ export class HostSession extends Emitter {
     this._pushSnap();
   }
 
+  _useAbility(pid, id) {
+    if (this.phase !== 'playing' || !ABILITIES.includes(id)) return false;
+    const now = this.env.now();
+    const p = this.players.get(pid);
+    if (!p || !p.conn || p.dead || !p.lo.includes(id)) return false;
+    if (now < (p.abReady[id] || 0)) return false;
+    const c = this.cfg;
+    p.abReady[id] = now + c.abilityCdMs;
+    if (id === 'overclock') p.oclUntil = now + c.overclockMs;
+    else if (id === 'shield') p.invulnUntil = Math.max(p.invulnUntil, now + c.shieldMs);
+    else for (const o of this.players.values()) if (o !== p && !o.dead) o.flashUntil = now + c.flashMs;
+    this._event({ k: 'ability', pid, id, ms: id === 'flash' ? c.flashMs : id === 'shield' ? c.shieldMs : c.overclockMs, cd: c.abilityCdMs });
+    this._pushSnap();
+    return true;
+  }
+
   _applyFire(shooterPid, targetPid, via) {
     if (this.phase !== 'playing') return;
     const now = this.env.now();
     const s = this.players.get(shooterPid);
     const t = typeof targetPid === 'string' ? this.players.get(targetPid) : null;
     if (!s || !s.conn || s.dead) return;
-    if (now - s.lastFire < this.cfg.fireCooldownMs) return;
+    if (now < s.flashUntil) { this._event({ k: 'blocked', by: s.pid, vic: '', reason: 'flash' }); return; }
+    const gap = now < s.oclUntil ? this.cfg.overclockFireMs : this.cfg.fireCooldownMs;
+    if (now - s.lastFire < gap) return;
     s.lastFire = now;
     if (!t || t === s || !t.conn || t.dead) return;
     if (via === 'marker' && !t.marker) { this._event({ k: 'blocked', by: s.pid, vic: t.pid, reason: 'consent' }); return; }
@@ -396,6 +439,14 @@ export class ClientSession extends Emitter {
   get meInfo() { return this.snap && this.pid ? this.snap.players.find((p) => p.pid === this.pid) || null : null; }
 
   setReady(on) { return this.net.send(JSON.stringify({ t: 'ready', on: !!on })); }
+
+  setLoadout(l) { return this.net.send(JSON.stringify({ t: 'lo', lo: cleanLoadout(l) })); }
+
+  useAbility(id) {
+    const me = this.meInfo;
+    if (this.phase !== 'playing' || !me || me.dead || !ABILITIES.includes(id)) return false;
+    return this.net.send(JSON.stringify({ t: 'ab', id }));
+  }
 
   /** Consent to be identified by an AR marker (off by default). */
   setMarker(on) { return this.net.send(JSON.stringify({ t: 'opt', marker: !!on })); }

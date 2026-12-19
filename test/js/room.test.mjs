@@ -393,3 +393,57 @@ test('marker consent survives a reconnect', async () => {
   t.cs[0].link.connect(); await tick();
   assert.equal(t.cs[0].sess.meInfo.marker, true);
 });
+
+test('abilities: loadout validated, shield blocks damage, flash blinds opponents, cooldowns enforced by host', async () => {
+  const t = setup({ rng: () => 0, clients: 2 });
+  await joinAll(t);
+  const [a, b] = t.cs.map((c) => c.sess);
+  a.setLoadout(['flash', 'shield', 'overclock', 'bogus', 'flash']); await tick();
+  assert.deepEqual(t.host.players.get('p2').lo, ['flash', 'shield'], 'max 2, valid, unique');
+  b.setLoadout(['shield']); await tick();
+  t.cs.forEach((c) => c.sess.setReady(true)); await tick();
+  t.host.startMatch(); t.clock.advance(DEFAULTS.countdownMs); await tick();
+  // not in loadout -> refused
+  t.cs[0].link.net.send(JSON.stringify({ t: 'ab', id: 'overclock' })); await tick();
+  assert.equal(t.host.players.get('p2').abReady.overclock, undefined);
+  // lobby-only loadout change
+  t.cs[0].link.net.send(JSON.stringify({ t: 'lo', lo: ['overclock'] })); await tick();
+  assert.deepEqual(t.host.players.get('p2').lo, ['flash', 'shield']);
+  // shield: p3 shields then p2 cannot hurt p3
+  const evs = []; b.on && b.on('event', (e) => evs.push(e));
+  assert.equal(b.useAbility('shield'), true); await tick();
+  t.clock.advance(DEFAULTS.invulnMs + 1);
+  t.clock.advance(300);
+  a.fire('p3'); await tick();
+  assert.equal(t.host.players.get('p3').hp, 100, 'shielded');
+  // shield cooldown
+  t.cs[1].link.net.send(JSON.stringify({ t: 'ab', id: 'shield' })); await tick();
+  assert.ok(t.host.players.get('p3').abReady.shield > t.clock.now());
+  // flash: p2 flashes -> p3 cannot fire; host (p1) too
+  t.clock.advance(DEFAULTS.shieldMs);
+  assert.equal(a.useAbility('flash'), true); await tick();
+  t.clock.advance(300);
+  b.fire('p2'); await tick();
+  assert.equal(t.host.players.get('p2').hp, 100, 'flashed shooter cannot fire');
+  t.host.fire('p2'); await tick();
+  assert.equal(t.host.players.get('p2').hp, 100, 'host flashed too');
+  t.clock.advance(DEFAULTS.flashMs);
+  b.fire('p2'); await tick();
+  assert.equal(t.host.players.get('p2').hp, 70, 'flash wore off');
+});
+
+test('overclock shortens the fire delay', async () => {
+  const t = setup({ rng: () => 0, clients: 1 });
+  await joinAll(t);
+  const a = t.cs[0].sess;
+  a.setLoadout(['overclock']); await tick();
+  t.cs[0].sess.setReady(true); await tick();
+  t.host.startMatch(); t.clock.advance(DEFAULTS.countdownMs); await tick();
+  t.clock.advance(DEFAULTS.invulnMs);
+  const raw = JSON.stringify({ t: 'fire', shot: 1, target: 'p1', via: 'lock' });
+  assert.equal(a.useAbility('overclock'), true); await tick();
+  t.cs[0].link.net.send(raw); await tick();
+  t.clock.advance(DEFAULTS.overclockFireMs + 1);
+  t.cs[0].link.net.send(raw); await tick();
+  assert.equal(t.host.me.hp, 40, 'two shots within 250ms while overclocked');
+});
