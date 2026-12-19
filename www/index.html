@@ -66,6 +66,7 @@
             <div class="rid-label">Room ID:</div>
             <div class="rid"><span id="roomId">0000</span><button class="icon-btn sm" id="btnCopy" aria-label="Copy join code">⧉</button></div>
             <button class="link" id="btnMarker" hidden>MY AR MARKER</button>
+            <button class="link" id="btnCal" hidden>CALIBRATE PLAYERS</button>
           </div>
           <div class="qr-box">
             <div class="qr" id="qrBox"></div>
@@ -111,7 +112,8 @@
 
     <div class="targets" id="targets"></div>
     <div class="aimhint" id="aimHint"></div>
-    <button class="markhud" id="btnMarkerHud">MY MARKER</button>
+    <div id="tracks"></div>
+    <button class="markhud" id="btnMarkerHud">MY MARKER</button><button class="markhud calhud" id="btnCalHud">CALIBRATE</button>
 
     <button class="fire" id="btnFire" aria-label="Fire"><svg viewBox="0 0 64 64"><path d="M20 46 40 14c3-5 9-5 11-1 2 4-1 8-5 11L26 52c-3 3-8 2-10-1-1-2-1-4 4-5Z"/></svg></button>
     <button class="reload" id="btnReload" aria-label="Reload"><svg viewBox="0 0 48 48"><path d="M38 24a14 14 0 1 1-4-10M34 6v9h-9"/></svg><span id="ammo">12</span></button>
@@ -228,6 +230,20 @@
 </div>
 
 <!-- ============================ MARKER SHEET ============================ -->
+<div class="sheet" id="sheetCal" hidden>
+  <div class="sheet-card">
+    <div class="sheet-h"><h3>CALIBRATE PLAYERS</h3><button class="icon-btn sm" id="calClose" aria-label="Close">✕</button></div>
+    <p class="dim sm" id="calIntro">Point your camera at a player's clothes for 10 seconds so the game learns their colour. Only a colour is saved, never a picture. Choose clothes with a clear colour (not black, white, grey or skin tone).</p>
+    <div class="cal-list" id="calList"></div>
+    <div class="cal-scan" id="calScan" hidden>
+      <div class="scanbox cal"><video id="calCam" playsinline muted autoplay></video><div class="scanframe"></div></div>
+      <div class="apk-bar"><i id="calBar"></i></div>
+      <div class="dim sm" id="calMsg"></div>
+      <button class="btn" id="calCancel">CANCEL</button>
+    </div>
+  </div>
+</div>
+
 <div class="sheet" id="sheetMarker" hidden>
   <div class="sheet-card">
     <div class="sheet-h"><h3>MY AR MARKER</h3><button class="icon-btn sm" id="markerClose" aria-label="Close">✕</button></div>

@@ -5,7 +5,7 @@
   "description": "REAL STRIKE - AR multiplayer with real phone-to-phone Wi-Fi / Wi-Fi Direct connection",
   "type": "module",
   "scripts": {
-    "test": "node --test test/js/room.test.mjs test/js/net.test.mjs test/js/color.test.mjs test/js/e2e-real-sockets.test.mjs && bash scripts/test-native.sh",
+    "test": "node --test test/js/room.test.mjs test/js/net.test.mjs test/js/color.test.mjs test/js/track.test.mjs test/js/e2e-real-sockets.test.mjs && bash scripts/test-native.sh",
     "vendor": "node scripts/vendor.mjs",
     "android:add": "npx cap add android",
     "update": "node scripts/make-update.mjs --bump",

@@ -3,6 +3,14 @@
 // dynamic text such as "Joined room 7426"). Changing the language reloads the page.
 
 const DICT = {
+  'CALIBRATE PLAYERS': 'معايرة اللاعبين', 'CALIBRATE': 'معايرة',
+  "Point your camera at a player's clothes for 10 seconds so the game learns their colour. Only a colour is saved, never a picture. Choose clothes with a clear colour (not black, white, grey or skin tone).": 'وجّه كاميرتك نحو ملابس اللاعب لمدة 10 ثوانٍ لتتعلم اللعبة لونها. يُحفظ اللون فقط وليس أي صورة. اختر ملابس بلون واضح (ليس أسود ولا أبيض ولا رمادياً ولا بلون البشرة).',
+  'ENEMY': 'عدو', 'FRIEND': 'صديق', 'SCAN 10 s': 'مسح 10 ثوانٍ', 'RESCAN': 'إعادة المسح', 'CANCEL': 'إلغاء',
+  'No other players yet': 'لا يوجد لاعبون آخرون بعد', 'Camera unavailable': 'الكاميرا غير متاحة',
+  'Not enough colour in view. Point at clear coloured clothes': 'لا يوجد لون كافٍ في الصورة. وجّه الكاميرا نحو ملابس بلون واضح',
+  'The colour moved around. Keep still and try again': 'اللون كان يتغير. ثبّت الكاميرا وحاول مرة أخرى',
+  'Too close to skin tone. Use other clothes': 'اللون قريب من لون البشرة. استخدم ملابس أخرى',
+  "Too close to": 'قريب جداً من لون', 'Colour saved for': 'تم حفظ لون',
   'Aim at a player’s marker or colour: it locks automatically, then press FIRE': 'صوّب على علامة اللاعب أو لونه: يقفل تلقائياً ثم اضغط إطلاق',
   "aim at a player's QR or colour": 'صوّب على QR اللاعب أو لونه',
   'Your colour: ': 'لونك: ', 'Show it on your screen, or wear something this colour. Players aim at it and it locks.': 'اعرضه على شاشتك أو البس شيئاً بهذا اللون. اللاعبون يصوّبون عليه فيقفل.',
@@ -100,6 +108,11 @@ const PATTERNS = [
   [/^(\d+)\/(\d+) players · (\w+)$/, (a, b, c) => `${a}/${b} لاعبين · ${WORDS[c] || c}`],
   [/^Joined room (\S+)$/, (a) => `تم الانضمام للغرفة ${a}`],
   [/^ELIMINATED (.*)$/, (a) => `أقصيتَ ${a}`],
+  [/^Point at (.*)'s clothes and keep still$/, (a) => `وجّه الكاميرا نحو ملابس ${a} وثبّتها`],
+  [/^Colour saved for (.*)$/, (a) => `تم حفظ لون ${a}`],
+  [/^Too close to (.*)'s colour\. Use different clothes$/, (a) => `اللون قريب جداً من لون ${a}. استخدموا ملابس مختلفة`],
+  [/^(.*) is your friend$/, (a) => `${a} صديقك`],
+  [/^(.*) \(not agreed yet\)$/, (a) => `${a} (لم يوافق بعد)`],
   [/^(.*) has not enabled markers$/, (a) => `${a} لم يفعّل العلامات`],
   [/^(.*) lost connection$/, (a) => `${a} فقد الاتصال`],
   [/^(.*) is back$/, (a) => `${a} عاد`],

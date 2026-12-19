@@ -52,6 +52,28 @@ export function classifyColor(data, w, h, tolDeg = 22) {
   return share >= 0.2 && counts[top] >= 2 * second ? { idx: top, share } : null;
 }
 
+/** Whole camera view at low resolution, for tracking colours (RGBA pixels). */
+export function frameOf(cam, w = 320, h = 180) {
+  const v = cam.video;
+  if (!cam.stream || !v.videoWidth) return null;
+  if (!cam.trk) cam.trk = document.createElement('canvas');
+  if (cam.trk.width !== w) { cam.trk.width = w; cam.trk.height = h; }
+  const ctx = cam.trk.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(v, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+/** Small square at the centre of the view (what the player points at while teaching a clothing colour). */
+export function patchOf(cam, frac = 0.35, size = 64) {
+  const v = cam.video;
+  if (!cam.stream || !v.videoWidth) return null;
+  const side = Math.min(v.videoWidth, v.videoHeight) * frac;
+  if (!cam.pch) cam.pch = document.createElement('canvas');
+  if (cam.pch.width !== size) { cam.pch.width = size; cam.pch.height = size; }
+  const ctx = cam.pch.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+  return ctx.getImageData(0, 0, size, size);
+}
+
 export class Camera {
   constructor(video) {
     this.video = video;

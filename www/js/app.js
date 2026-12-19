@@ -1,6 +1,7 @@
 import { HostSession, ClientSession, DEFAULTS } from './room.js';
 import { isNative, nativeSignals, getPlugin, hostNetFor, clientNetFor, buildJoinCode, parseJoinCode, randomRoomId, removeAllListeners } from './net.js';
-import { Camera, markerPayload, parseMarker, qrSvg, PLAYER_COLORS, colorIndexOfPid } from './ar.js';
+import { Camera, markerPayload, parseMarker, qrSvg, PLAYER_COLORS, colorIndexOfPid, frameOf, patchOf } from './ar.js';
+import { findBlobs, Enroller, learntSig, paletteSig, frameToScreen, crosshairOn } from './track.js';
 import { T, startI18n, setLang, lang, HOW } from './i18n.js';
 import { checkUpdate, applyUpdate, currentVersion, registerSw, swSend } from './updater.js';
 
@@ -17,6 +18,7 @@ const saveSettings = () => { try { localStorage.setItem('rs.settings', JSON.stri
 function diag() { const g = nativeSignals(); return ' [cap:' + (g.cap ? 1 : 0) + ' plat:' + g.platform + ' br:' + (g.bridge ? 1 : 0) + ']'; }
 
 const S = {
+  sigs: {}, rel: {}, tracks: [],
   plug: null, caps: null, mode: 'lan',
   role: null, host: null, client: null, session: null,
   snap: null, snapAt: 0, joinCode: '', hostInfo: null,
@@ -94,6 +96,10 @@ async function boot() {
   $('#btnCopy').addEventListener('click', copyCode);
   $('#btnMarker').addEventListener('click', openMarker);
   $('#btnMarkerHud').addEventListener('click', openMarker);
+  $('#btnCal').addEventListener('click', openCal);
+  $('#btnCalHud').addEventListener('click', openCal);
+  $('#calClose').addEventListener('click', () => { endCalScan(); $('#sheetCal').hidden = true; });
+  $('#calCancel').addEventListener('click', endCalScan);
   $('#btnShowColor').addEventListener('click', () => { const col = PLAYER_COLORS[colorIndexOfPid(myPid())]; $('#colorFull').style.background = col.css; $('#colorFull').hidden = false; $('#sheetMarker').hidden = true; });
   $('#colorFull').addEventListener('click', () => { $('#colorFull').hidden = true; });
 
@@ -317,7 +323,7 @@ function showRoom(roomId) {
   box.innerHTML = svg || (S.role === 'host' ? 'QR unavailable<br>use Room ID' : 'Joined');
   $('#qrCaption').textContent = S.role === 'host' ? 'Scan to join' : 'Connected';
   $('#btnCopy').style.visibility = S.role === 'host' ? 'visible' : 'hidden';
-  $('#btnMarker').hidden = false;
+  $('#btnMarker').hidden = false; $('#btnCal').hidden = false;
   if (S.role !== 'host') box.innerHTML = '<div style="font-size:42px;color:#2a9d4a">✔</div>';
   renderLobby();
 }
@@ -328,6 +334,7 @@ function copyCode() {
 }
 
 function leaveRoom() {
+  S.sigs = {}; S.rel = {};
   try { S.client?.leave(); } catch { /* ignore */ }
   try { S.host?.close(); } catch { /* ignore */ }
   if (S.plug) {
@@ -601,37 +608,152 @@ function enterMatchUi(ms) {
   renderHud();
 }
 
-// Auto-lock (marker mode): a few times a second the centre of the camera view is checked for a REAL STRIKE marker.
-// Only a marker that a player of THIS room chose to show (consent) can lock; nothing is recognised by face or body.
+// ---- Tracking (marker mode) ----
+// Several times a second the whole camera view is searched for the colours of the players of THIS room who agreed to be
+// found: either the colour taught in "calibrate" (their clothes) or their preset player colour. A box with the name follows
+// each one on screen; when the crosshair is on an enemy's box it locks. Only colour numbers are used: no pictures are kept,
+// and nothing is recognised by face or body.
+const hsvCss = (h, s, v) => `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(v * 55)}%)`;
+const relOf = (pid) => S.rel[pid] || 'enemy';
+
+function sigsFor(snap, me) {
+  const out = [];
+  for (const p of snap.players) {
+    if (p.pid === me.pid || !p.conn || !p.marker) continue; // only players who agreed
+    const l = S.sigs[p.pid];
+    out.push({ pid: p.pid, ...(l ? learntSig(l.h, l.s, l.v) : paletteSig(colorIndexOfPid(p.pid))) });
+  }
+  return out;
+}
+
+function computeTracks(snap, me) {
+  const frame = S.camOn ? frameOf(S.cam) : null;
+  if (!frame) return [];
+  const sigs = sigsFor(snap, me);
+  if (!sigs.length) return [];
+  const v = S.cam.video;
+  return findBlobs(frame.data, frame.width, frame.height, sigs).map((b) => ({ pid: b.pid, ...frameToScreen(b, v.videoWidth, v.videoHeight, innerWidth, innerHeight) }));
+}
+
+function lockFrom(tracks) {
+  const on = tracks.filter((t) => crosshairOn(t, innerWidth, innerHeight));
+  const enemy = on.find((t) => relOf(t.pid) === 'enemy');
+  return { lock: enemy ? enemy.pid : null, friend: !enemy && on.length ? on[0].pid : null };
+}
+
+function drawTracks() {
+  const box = $('#tracks');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const t of S.tracks || []) {
+    const d = document.createElement('div');
+    d.className = 'trk ' + (relOf(t.pid) === 'friend' ? 'friend' : 'enemy') + (S.autoLock && S.autoLock.pid === t.pid ? ' lock' : '');
+    d.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px`;
+    const b = document.createElement('b');
+    b.textContent = nameOf(t.pid) + (relOf(t.pid) === 'friend' ? ' ✓' : '');
+    d.appendChild(b);
+    box.appendChild(d);
+  }
+}
+
 function startAutoLock() {
   stopAutoLock();
-  S.autoLock = null;
+  S.autoLock = null; S.tracks = [];
+  let tick = 0;
   S.autoT = setInterval(() => {
     const snap = S.snap, me = meInfo();
     if (!S.matchActive || document.hidden || !snap || snap.phase !== 'playing' || !me || me.dead || S.reloading) return;
     if (settings.aim !== 'marker' || !S.camOn) return;
-    const t = aimTarget(snap, me);
-    const ok = t && snap.players.some((p) => p.pid === t.pid && p.marker && p.conn); // only players who agreed can be locked
-    if (ok) { if (!S.autoLock || S.autoLock.pid !== t.pid) beep('tick'); S.autoLock = { pid: t.pid, t: Date.now() }; }
-    else if (S.autoLock && Date.now() - S.autoLock.t > 700) S.autoLock = null;
+    S.tracks = computeTracks(snap, me);
+    let { lock } = lockFrom(S.tracks);
+    if (!lock && tick++ % 4 === 0) { // a QR marker is still understood, a little less often
+      const mk = parseMarker(S.cam.decodeCentre(0.6, 256));
+      if (mk && mk.mk === S.session.mk && mk.pid !== me.pid && relOf(mk.pid) === 'enemy' && snap.players.some((p) => p.pid === mk.pid && p.marker && p.conn)) lock = mk.pid;
+    }
+    if (lock) { if (!S.autoLock || S.autoLock.pid !== lock) beep('tick'); S.autoLock = { pid: lock, t: Date.now() }; }
+    else if (S.autoLock && Date.now() - S.autoLock.t > 600) S.autoLock = null;
+    drawTracks();
     showAutoLock();
-  }, 330);
+  }, 250);
 }
-// What is under the crosshair: a player's QR marker, or a large patch of a player's colour (nothing is recognised by face or body).
+// What is aimed at right now (used when FIRE is pressed and no recent lock exists).
 function aimTarget(snap, me) {
-  if (!S.camOn) return null;
-  const mk = parseMarker(S.cam.decodeCentre(0.6, 256));
-  if (mk && mk.mk === S.session.mk && mk.pid !== me.pid) return snap.players.some((p) => p.pid === mk.pid) ? { pid: mk.pid, how: 'qr' } : null;
-  const c = S.cam.centreColor();
-  if (!c) return null;
-  const same = snap.players.filter((p) => p.pid !== me.pid && p.conn && colorIndexOfPid(p.pid) === c.idx);
-  return same.length === 1 ? { pid: same[0].pid, how: 'color' } : null;
+  const tracks = computeTracks(snap, me);
+  const r = lockFrom(tracks);
+  if (r.lock) return { pid: r.lock };
+  if (r.friend) return { friend: r.friend };
+  const mk = S.camOn ? parseMarker(S.cam.decodeCentre(0.6, 256)) : null;
+  if (mk && mk.mk === S.session.mk && mk.pid !== me.pid && relOf(mk.pid) === 'enemy' && snap.players.some((p) => p.pid === mk.pid)) return { pid: mk.pid };
+  return null;
 }
-function stopAutoLock() { clearInterval(S.autoT); S.autoT = null; S.autoLock = null; }
+function stopAutoLock() { clearInterval(S.autoT); S.autoT = null; S.autoLock = null; S.tracks = []; const b = $('#tracks'); if (b) b.innerHTML = ''; }
 function showAutoLock() {
   const a = settings.aim === 'marker' ? S.autoLock : null;
   $('#cross').classList.toggle('locked', !!a || (settings.aim !== 'marker' && !!S.lock));
   if (settings.aim === 'marker') $('#lockName').textContent = a ? nameOf(a.pid) : '';
+}
+
+// ---- Calibration: 10 seconds pointed at a player's clothes -> their colour (numbers only) ----
+const CAL_MS = 10000;
+function openCal() {
+  const snap = S.snap, me = meInfo();
+  if (!snap || !me) return;
+  renderCalList();
+  $('#calScan').hidden = true;
+  $('#sheetCal').hidden = false;
+}
+function renderCalList() {
+  const snap = S.snap, me = meInfo();
+  const list = $('#calList');
+  list.innerHTML = '';
+  for (const p of snap.players) {
+    if (p.pid === me.pid) continue;
+    const row = document.createElement('div');
+    row.className = 'cal-row';
+    const sw = document.createElement('div'); sw.className = 'sw';
+    const l = S.sigs[p.pid];
+    if (l) sw.style.background = hsvCss(l.h, l.s, l.v);
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = p.name + (p.marker ? '' : ' (not agreed yet)');
+    const rel = document.createElement('button'); rel.className = 'btn'; rel.textContent = relOf(p.pid) === 'friend' ? 'FRIEND' : 'ENEMY';
+    rel.addEventListener('click', () => { S.rel[p.pid] = relOf(p.pid) === 'friend' ? 'enemy' : 'friend'; renderCalList(); });
+    const go = document.createElement('button'); go.className = 'btn red'; go.textContent = l ? 'RESCAN' : 'SCAN 10 s';
+    go.addEventListener('click', () => startCalScan(p.pid));
+    row.append(sw, nm, rel, go);
+    list.appendChild(row);
+  }
+  if (!list.children.length) { const d = document.createElement('div'); d.className = 'dim'; d.textContent = 'No other players yet'; list.appendChild(d); }
+}
+async function startCalScan(pid) {
+  try { await startCamera(); } catch { toast('Camera unavailable'); return; }
+  const v = $('#calCam');
+  if (S.cam.stream) { v.srcObject = S.cam.stream; v.muted = true; v.play().catch(() => {}); }
+  $('#calList').hidden = true; $('#calScan').hidden = false;
+  $('#calMsg').textContent = 'Point at ' + nameOf(pid) + "'s clothes and keep still";
+  const en = new Enroller();
+  const t0 = Date.now();
+  clearInterval(S.calT);
+  S.calT = setInterval(() => {
+    const el = Date.now() - t0;
+    const img = patchOf(S.cam);
+    if (img) en.addFrame(img.data, img.width, img.height);
+    $('#calBar').style.width = Math.min(100, (el / CAL_MS) * 100) + '%';
+    if (el < CAL_MS) return;
+    clearInterval(S.calT); S.calT = null;
+    const r = en.result();
+    if (r.ok) {
+      const clash = Object.entries(S.sigs).find(([q, o]) => q !== pid && Math.abs(((o.h - r.sig.h + 540) % 360) - 180) < 25);
+      if (clash) { toast('Too close to ' + nameOf(clash[0]) + "'s colour. Use different clothes", 2600); } else { S.sigs[pid] = r.sig; toast('Colour saved for ' + nameOf(pid)); buzz(30); }
+    } else {
+      toast({ view: 'Not enough colour in view. Point at clear coloured clothes', unstable: 'The colour moved around. Keep still and try again', skin: 'Too close to skin tone. Use other clothes' }[r.reason] || 'Try again', 2800);
+    }
+    endCalScan();
+  }, 200);
+}
+function endCalScan() {
+  clearInterval(S.calT); S.calT = null;
+  const v = $('#calCam'); if (v) v.srcObject = null;
+  $('#calScan').hidden = true; $('#calList').hidden = false; $('#calBar').style.width = '0';
+  renderCalList();
 }
 
 function endMatchUi() {
@@ -709,7 +831,8 @@ function onFire() {
     // One decode, only now: the marker must be under the crosshair, belong to this room and be a player who opted in.
     const fresh = S.autoLock && Date.now() - S.autoLock.t < 900 ? S.autoLock : null;
     const t = fresh ? { pid: fresh.pid } : aimTarget(snap, me);
-    if (t) { target = t.pid; via = 'marker'; }
+    if (t && t.pid) { target = t.pid; via = 'marker'; }
+    else if (t && t.friend) toast(nameOf(t.friend) + ' is your friend', 900);
     else toast('No marker in the crosshair', 900);
   } else {
     target = S.lock;
